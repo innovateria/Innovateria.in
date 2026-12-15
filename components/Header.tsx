@@ -373,6 +373,13 @@ export default function Header() {
 
 
           <Link 
+            href="/jobs" 
+            className={`transition-colors hover:text-brand-500 ${isActive('/jobs') ? 'text-brand-500 font-semibold' : 'text-gray-200'}`}
+          >
+            Jobs
+          </Link>
+
+          <Link 
             href="/contact" 
             className={`transition-colors hover:text-brand-500 ${isActive('/contact') ? 'text-brand-500 font-semibold' : 'text-gray-200'}`}
           >
@@ -499,6 +506,14 @@ export default function Header() {
           </div>
 
 
+
+          <Link 
+            href="/jobs" 
+            onClick={() => setMobileMenuOpen(false)}
+            className={`block py-2.5 text-sm font-medium border-t border-white/5 ${isActive('/jobs') ? 'text-brand-500 font-semibold' : 'text-gray-300'}`}
+          >
+            Jobs
+          </Link>
 
           <Link 
             href="/contact" 

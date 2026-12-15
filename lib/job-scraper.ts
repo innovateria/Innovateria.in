@@ -1,0 +1,771 @@
+import crypto from 'crypto';
+import { JobListingCMS } from '@/lib/crm-store';
+import { getFirestoreJobs, saveFirestoreDoc } from '@/lib/firestore-db';
+
+export interface JobSyncOptions {
+  query?: string;
+  location?: string;
+  limit?: number;
+  useGeminiSearch?: boolean;
+  useMarketFeeds?: boolean;
+  enrichWithGemini?: boolean;
+}
+
+export interface JobSyncResult {
+  success: boolean;
+  geminiConfigured: boolean;
+  geminiSearchUsed: boolean;
+  geminiEnrichmentUsed: boolean;
+  geminiGroundedCount: number;
+  marketFeedCount: number;
+  addedCount: number;
+  updatedCount: number;
+  totalSynced: number;
+  sourcesUsed: string[];
+  warnings: string[];
+  syncedAt: string;
+  jobs: JobListingCMS[];
+}
+
+interface RawScrapedJob {
+  title: string;
+  company: string;
+  companyLogo?: string;
+  location: string;
+  workplaceType: JobListingCMS['workplaceType'];
+  jobType: JobListingCMS['jobType'];
+  category: string;
+  experienceLevel: string;
+  salary?: string;
+  rawDescription: string;
+  tags: string[];
+  applyUrl: string;
+  source: string;
+  sourceType: JobListingCMS['sourceType'];
+  postedAt: string;
+  highlights?: string[];
+}
+
+const KNOWN_TECH_SKILLS = [
+  'Next.js',
+  'React',
+  'TypeScript',
+  'JavaScript',
+  'Node.js',
+  'Python',
+  'Django',
+  'FastAPI',
+  'Flutter',
+  'React Native',
+  'Android',
+  'Kotlin',
+  'Swift',
+  'iOS',
+  'Java',
+  'Spring Boot',
+  'Go',
+  'Rust',
+  'PHP',
+  'Laravel',
+  'Firebase',
+  'PostgreSQL',
+  'MongoDB',
+  'MySQL',
+  'Redis',
+  'GraphQL',
+  'AWS',
+  'GCP',
+  'Azure',
+  'Docker',
+  'Kubernetes',
+  'Terraform',
+  'CI/CD',
+  'Tailwind CSS',
+  'AI',
+  'LLM',
+  'Machine Learning',
+  'Figma',
+  'UI/UX',
+  'SEO',
+  'Digital Marketing',
+];
+
+const GEMINI_ENDPOINT =
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+}
+
+function stripHtml(raw: string): string {
+  const decoded = decodeHtmlEntities(raw || '');
+  return decoded
+    .replace(/<\/(p|div|li|h[1-6]|br)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim();
+}
+
+function truncateSummary(text: string, maxLength = 260): string {
+  const singleLine = text.replace(/\s+/g, ' ').trim();
+  if (singleLine.length <= maxLength) return singleLine;
+  const clipped = singleLine.slice(0, maxLength);
+  const lastPeriod = clipped.lastIndexOf('.');
+  if (lastPeriod > 100) return clipped.slice(0, lastPeriod + 1);
+  return `${clipped.trimEnd()}...`;
+}
+
+function extractHighlightsFromText(text: string): string[] {
+  const lines = text
+    .split('\n')
+    .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter((line) => line.length >= 24 && line.length <= 160);
+
+  const unique: string[] = [];
+  for (const line of lines) {
+    if (!unique.some((existing) => existing.toLowerCase() === line.toLowerCase())) {
+      unique.push(line);
+    }
+    if (unique.length >= 3) break;
+  }
+  return unique;
+}
+
+function normalizeCategory(rawCategory: string, title: string, tags: string[]): string {
+  const haystack = `${rawCategory} ${title} ${tags.join(' ')}`.toLowerCase();
+
+  if (/\b(flutter|android|ios|swift|kotlin|react native|mobile app|mobile developer|mobile engineer)\b/i.test(haystack)) {
+    return 'Mobile Development';
+  }
+  if (/\b(ai|ml|machine learning|llm|genai|data scientist|data engineer|data analyst)\b/i.test(haystack)) {
+    return 'AI & Data';
+  }
+  if (/\b(devops|sre|cloud|kubernetes|docker|aws|terraform|cybersecurity|security engineer)\b/i.test(haystack)) {
+    return 'DevOps & Cloud';
+  }
+  if (/\b(frontend|front-end|react|next\.js|vue|angular|ui engineer|web developer|three\.js)\b/i.test(haystack)) {
+    return 'Frontend & Web';
+  }
+  if (/\b(backend|back-end|node\.js|django|laravel|golang|java|api|microservices|full-stack|fullstack)\b/i.test(haystack)) {
+    return 'Backend & Full-Stack';
+  }
+  if (/\b(ui\/ux|ux|ui designer|product designer|figma|graphic designer)\b/i.test(haystack)) {
+    return 'UI/UX & Design';
+  }
+  if (/\b(seo|digital marketing|growth marketing|content marketing)\b/i.test(haystack)) {
+    return 'Marketing & SEO';
+  }
+  if (/\b(product manager|project manager|scrum|qa|quality assurance|tester)\b/i.test(haystack)) {
+    return 'Product & QA';
+  }
+  return 'Software Engineering';
+}
+
+function inferExperienceLevel(title: string, fallback = 'Mid-Senior'): string {
+  const lower = title.toLowerCase();
+  if (/(intern|trainee|graduate|fresher)/i.test(lower)) return 'Entry / Intern';
+  if (/(junior|jr\.|associate)/i.test(lower)) return 'Junior (1-2 yrs)';
+  if (/(staff|principal|architect|director|head|vp|lead)/i.test(lower)) return 'Lead / Principal';
+  if (/(senior|sr\.|iii|ii)/i.test(lower)) return 'Senior (3-6+ yrs)';
+  return fallback;
+}
+
+function normalizeJobType(raw?: string): JobListingCMS['jobType'] {
+  const lower = (raw || '').toLowerCase();
+  if (lower.includes('part')) return 'Part-Time';
+  if (lower.includes('contract') || lower.includes('b2b')) return 'Contract';
+  if (lower.includes('intern')) return 'Internship';
+  if (lower.includes('freelance')) return 'Freelance';
+  return 'Full-Time';
+}
+
+function normalizeWorkplaceType(location: string, isRemote?: boolean): JobListingCMS['workplaceType'] {
+  const lower = location.toLowerCase();
+  if (isRemote || lower.includes('remote') || lower.includes('worldwide') || lower.includes('anywhere')) {
+    return 'Remote';
+  }
+  if (lower.includes('hybrid')) return 'Hybrid';
+  return 'On-site';
+}
+
+function extractSkills(title: string, tags: string[], plainDesc: string): string[] {
+  const combined = `${title} ${tags.join(' ')} ${plainDesc.slice(0, 1400)}`.toLowerCase();
+  const matched = new Set<string>();
+
+  for (const tag of tags) {
+    const cleaned = tag.trim();
+    if (cleaned.length >= 2 && cleaned.length <= 24) {
+      matched.add(cleaned);
+    }
+  }
+
+  for (const skill of KNOWN_TECH_SKILLS) {
+    const escaped = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(^|[^a-z0-9])${escaped.toLowerCase()}($|[^a-z0-9])`, 'i');
+    if (regex.test(combined)) {
+      matched.add(skill);
+    }
+  }
+
+  return Array.from(matched).slice(0, 6);
+}
+
+function createStableJobId(applyUrl: string, company: string, title: string): string {
+  const key = (applyUrl || `${company}::${title}`).trim().toLowerCase();
+  const hash = crypto.createHash('sha1').update(key).digest('hex').slice(0, 12);
+  return `job-${hash}`;
+}
+
+function isTechRelevant(job: RawScrapedJob, customQuery?: string): boolean {
+  const title = job.title.toLowerCase();
+  const titleAndTags = `${job.title} ${job.tags.join(' ')}`.toLowerCase();
+
+  // Exclude unrelated corporate/retail/hardware roles even if tagged broadly
+  if (
+    /\b(tax|account executive|sales|accountant|bookkeeper|recruiter|talent acquisition|hr\b|human resources|nurse|therapist|lawyer|legal|cashier|warehouse|driver|office assistant|filialleiter|niederlassungsleiter|werkstudent|mechanical|hydraulic|chemical|civil engineer)\b/i.test(
+      title
+    ) &&
+    !/\bsoftware\b/i.test(title)
+  ) {
+    return false;
+  }
+
+  if (customQuery && customQuery.trim().length > 1) {
+    const tokens = customQuery
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .filter((t) => t.length >= 2);
+    if (tokens.some((tok) => titleAndTags.includes(tok))) return true;
+  }
+
+  return /\b(software|developer|programmer|engineer|engineering|full[- ]?stack|frontend|front[- ]?end|backend|back[- ]?end|web developer|react|next\.?js|node\.?js|typescript|javascript|python|java|flutter|android|ios|swift|kotlin|mobile|cloud|devops|sre|platform engineer|ai\b|ml\b|machine learning|llm|genai|data engineer|data scientist|data analyst|qa\b|quality assurance|automation tester|ui\/ux|ux designer|ui designer|product designer|seo|digital marketing|solutions architect|cybersecurity|security engineer)\b/i.test(
+    title
+  );
+}
+
+async function fetchRemotiveJobs(query?: string): Promise<RawScrapedJob[]> {
+  const params = new URLSearchParams({ limit: '30' });
+  if (query && query.trim()) {
+    params.set('search', query.trim());
+  } else {
+    params.set('category', 'software-dev');
+  }
+
+  const res = await fetch(`https://remotive.com/api/remote-jobs?${params.toString()}`, {
+    signal: AbortSignal.timeout(10000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`Remotive responded with HTTP ${res.status}`);
+
+  const data = await res.json();
+  const items = Array.isArray(data?.jobs) ? data.jobs : [];
+
+  return items.map((item: any): RawScrapedJob => {
+    const plainDesc = stripHtml(item.description || '');
+    const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+    const location = item.candidate_required_location || 'Remote / Worldwide';
+    return {
+      title: String(item.title || '').trim(),
+      company: String(item.company_name || 'Hiring Partner').trim(),
+      companyLogo: item.company_logo || '',
+      location,
+      workplaceType: 'Remote',
+      jobType: normalizeJobType(item.job_type),
+      category: normalizeCategory(item.category || '', item.title || '', tags),
+      experienceLevel: inferExperienceLevel(item.title || ''),
+      salary: item.salary ? String(item.salary).trim() : '',
+      rawDescription: plainDesc,
+      tags,
+      applyUrl: String(item.url || '').trim(),
+      source: 'Remotive',
+      sourceType: 'market_feed',
+      postedAt: item.publication_date
+        ? new Date(item.publication_date).toISOString()
+        : new Date().toISOString(),
+    };
+  });
+}
+
+async function fetchArbeitnowJobs(): Promise<RawScrapedJob[]> {
+  const res = await fetch('https://www.arbeitnow.com/api/job-board-api', {
+    signal: AbortSignal.timeout(10000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`Arbeitnow responded with HTTP ${res.status}`);
+
+  const data = await res.json();
+  const items = Array.isArray(data?.data) ? data.data.slice(0, 45) : [];
+
+  return items.map((item: any): RawScrapedJob => {
+    const plainDesc = stripHtml(item.description || '');
+    const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+    const jobTypes = Array.isArray(item.job_types) ? item.job_types.join(' ') : '';
+    const location = item.location || (item.remote ? 'Remote' : 'Global');
+    const postedTimestamp =
+      typeof item.created_at === 'number' ? item.created_at * 1000 : Date.now();
+
+    return {
+      title: String(item.title || '').trim(),
+      company: String(item.company_name || 'Hiring Partner').trim(),
+      companyLogo: '',
+      location: item.remote && !/remote/i.test(location) ? `${location} (Remote)` : location,
+      workplaceType: normalizeWorkplaceType(location, Boolean(item.remote)),
+      jobType: normalizeJobType(jobTypes),
+      category: normalizeCategory('', item.title || '', tags),
+      experienceLevel: inferExperienceLevel(item.title || ''),
+      salary: '',
+      rawDescription: plainDesc,
+      tags,
+      applyUrl: String(item.url || '').trim(),
+      source: 'Arbeitnow',
+      sourceType: 'market_feed',
+      postedAt: new Date(postedTimestamp).toISOString(),
+    };
+  });
+}
+
+async function fetchHimalayasJobs(): Promise<RawScrapedJob[]> {
+  const res = await fetch('https://himalayas.app/jobs/api?limit=30', {
+    signal: AbortSignal.timeout(10000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`Himalayas responded with HTTP ${res.status}`);
+
+  const data = await res.json();
+  const items = Array.isArray(data?.jobs) ? data.jobs : [];
+
+  return items.map((item: any): RawScrapedJob => {
+    const plainDesc = stripHtml(item.description || item.excerpt || '');
+    const categories = Array.isArray(item.categories) ? item.categories.map(String) : [];
+    const seniority = Array.isArray(item.seniority) ? item.seniority.join(', ') : '';
+    const locations = Array.isArray(item.locationRestrictions) && item.locationRestrictions.length > 0
+      ? `Remote (${item.locationRestrictions.slice(0, 2).join(', ')})`
+      : 'Remote / Worldwide';
+
+    let salary = '';
+    if (item.minSalary && item.maxSalary) {
+      const curr = item.currency || 'USD';
+      salary = `${curr} ${Number(item.minSalary).toLocaleString()} - ${Number(item.maxSalary).toLocaleString()}`;
+    }
+
+    const postedTimestamp =
+      typeof item.pubDate === 'number'
+        ? item.pubDate * 1000
+        : item.updatedAt
+        ? new Date(item.updatedAt).getTime()
+        : Date.now();
+
+    return {
+      title: String(item.title || '').trim(),
+      company: String(item.companyName || 'Hiring Partner').trim(),
+      companyLogo: item.companyLogo || '',
+      location: locations,
+      workplaceType: 'Remote',
+      jobType: normalizeJobType(item.employmentType),
+      category: normalizeCategory(categories.join(' '), item.title || '', categories),
+      experienceLevel: inferExperienceLevel(item.title || '', seniority || 'Mid-Senior'),
+      salary,
+      rawDescription: plainDesc,
+      tags: categories.map((c: string) => c.replace(/-/g, ' ')),
+      applyUrl: String(item.applicationLink || item.guid || '').trim(),
+      source: 'Himalayas',
+      sourceType: 'market_feed',
+      postedAt: new Date(postedTimestamp).toISOString(),
+    };
+  });
+}
+
+function extractJsonBlock(text: string): any {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : text.trim();
+  const firstBracket = candidate.indexOf('[');
+  const firstBrace = candidate.indexOf('{');
+  const start =
+    firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace)
+      ? firstBracket
+      : firstBrace;
+  if (start === -1) return null;
+  const sliced = candidate.slice(start);
+  try {
+    return JSON.parse(sliced);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGeminiGroundedJobs(
+  apiKey: string,
+  query?: string,
+  location?: string
+): Promise<RawScrapedJob[]> {
+  const focusQuery =
+    query?.trim() ||
+    'Software Engineer, Next.js Developer, Flutter Developer, AI Engineer, Full-Stack Developer, DevOps';
+  const targetLocation = location?.trim() || 'India & Remote Global';
+
+  const prompt = `Search the web for 8 real, currently open tech job postings matching: "${focusQuery}" in "${targetLocation}".
+Return ONLY a JSON array (no markdown commentary) where each element has:
+{
+  "title": string,
+  "company": string,
+  "location": string,
+  "workplaceType": "Remote" | "Hybrid" | "On-site",
+  "jobType": "Full-Time" | "Part-Time" | "Contract" | "Internship" | "Freelance",
+  "category": string,
+  "experienceLevel": string,
+  "salary": string,
+  "summary": string,
+  "highlights": string[],
+  "skills": string[],
+  "applyUrl": string,
+  "source": string,
+  "postedAt": string
+}
+Only include real jobs with valid HTTPS applyUrl links found in search results.`;
+
+  const res = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(25000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: {
+        temperature: 0.2,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Gemini Search Grounding HTTP ${res.status}: ${errText.slice(0, 180)}`);
+  }
+
+  const payload = await res.json();
+  const rawText: string =
+    payload?.candidates?.[0]?.content?.parts
+      ?.map((p: any) => p.text || '')
+      .join('\n') || '';
+
+  const parsed = extractJsonBlock(rawText);
+  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.jobs) ? parsed.jobs : [];
+
+  return list
+    .filter((item: any) => item?.title && item?.company && /^https?:\/\//i.test(item?.applyUrl || ''))
+    .map((item: any): RawScrapedJob => ({
+      title: String(item.title).trim(),
+      company: String(item.company).trim(),
+      companyLogo: '',
+      location: String(item.location || targetLocation).trim(),
+      workplaceType: normalizeWorkplaceType(String(item.workplaceType || item.location || 'Remote')),
+      jobType: normalizeJobType(item.jobType),
+      category: normalizeCategory(item.category || '', item.title || '', item.skills || []),
+      experienceLevel: String(item.experienceLevel || inferExperienceLevel(item.title)),
+      salary: item.salary ? String(item.salary).trim() : '',
+      rawDescription: String(item.summary || '').trim(),
+      tags: Array.isArray(item.skills) ? item.skills.map(String) : [],
+      highlights: Array.isArray(item.highlights) ? item.highlights.map(String).slice(0, 3) : [],
+      applyUrl: String(item.applyUrl).trim(),
+      source: `Gemini Search (${item.source || 'Web'})`,
+      sourceType: 'gemini_search',
+      postedAt: item.postedAt && !Number.isNaN(Date.parse(item.postedAt))
+        ? new Date(item.postedAt).toISOString()
+        : new Date().toISOString(),
+    }));
+}
+
+async function enrichJobsWithGemini(
+  apiKey: string,
+  jobs: JobListingCMS[]
+): Promise<{ jobs: JobListingCMS[]; enrichedCount: number }> {
+  if (jobs.length === 0) return { jobs, enrichedCount: 0 };
+
+  const batch = jobs.slice(0, 18);
+  const compactInput = batch.map((j) => ({
+    id: j.id,
+    title: j.title,
+    company: j.company,
+    category: j.category,
+    skills: j.skills,
+    description: j.description.slice(0, 400),
+  }));
+
+  const prompt = `You are a technical recruiter AI for Innovateria. Clean and standardize these job listings into concise, candidate-ready summaries.
+For each job id in the input array, return JSON with:
+{
+  "items": [
+    {
+      "id": string,
+      "category": "Software Engineering" | "Mobile Development" | "Frontend & Web" | "Backend & Full-Stack" | "AI & Data" | "DevOps & Cloud" | "UI/UX & Design" | "Marketing & SEO" | "Product & QA",
+      "experienceLevel": string,
+      "description": "Concise 2-sentence overview under 230 chars",
+      "highlights": ["3 short crisp bullet highlights"],
+      "skills": ["Up to 6 core tech skills"]
+    }
+  ]
+}
+Input: ${JSON.stringify(compactInput)}`;
+
+  const res = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(25000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Gemini Enrichment HTTP ${res.status}`);
+  }
+
+  const payload = await res.json();
+  const rawText: string = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const parsed = extractJsonBlock(rawText);
+  const enrichedItems: any[] = Array.isArray(parsed?.items)
+    ? parsed.items
+    : Array.isArray(parsed)
+    ? parsed
+    : [];
+
+  const byId = new Map<string, any>();
+  for (const item of enrichedItems) {
+    if (item?.id) byId.set(String(item.id), item);
+  }
+
+  let enrichedCount = 0;
+  const updated = jobs.map((job) => {
+    const match = byId.get(job.id);
+    if (!match) return job;
+    enrichedCount += 1;
+    return {
+      ...job,
+      category: match.category || job.category,
+      experienceLevel: match.experienceLevel || job.experienceLevel,
+      description: match.description ? truncateSummary(String(match.description), 260) : job.description,
+      highlights:
+        Array.isArray(match.highlights) && match.highlights.length > 0
+          ? match.highlights.map(String).slice(0, 3)
+          : job.highlights,
+      skills:
+        Array.isArray(match.skills) && match.skills.length > 0
+          ? match.skills.map(String).slice(0, 6)
+          : job.skills,
+      aiCurated: true,
+    };
+  });
+
+  return { jobs: updated, enrichedCount };
+}
+
+export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promise<JobSyncResult> {
+  const {
+    query = '',
+    location = '',
+    limit = 24,
+    useGeminiSearch = true,
+    useMarketFeeds = true,
+    enrichWithGemini = true,
+  } = options;
+
+  const syncedAt = new Date().toISOString();
+  const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const geminiConfigured = Boolean(geminiApiKey);
+  const warnings: string[] = [];
+  const sourcesUsed: string[] = [];
+  const rawPool: RawScrapedJob[] = [];
+
+  let geminiSearchUsed = false;
+  let geminiGroundedCount = 0;
+
+  if (useGeminiSearch) {
+    if (!geminiConfigured) {
+      warnings.push(
+        'GEMINI_API_KEY is not configured in .env.local; synced live public job feeds with smart deterministic curation. Add GEMINI_API_KEY to enable Gemini Search Grounding & AI enrichment.'
+      );
+    } else {
+      try {
+        const grounded = await fetchGeminiGroundedJobs(geminiApiKey, query, location);
+        if (grounded.length > 0) {
+          rawPool.push(...grounded);
+          geminiSearchUsed = true;
+          geminiGroundedCount = grounded.length;
+          sourcesUsed.push('Gemini Google Search');
+        }
+      } catch (err: any) {
+        warnings.push(`Gemini Search Grounding fallback: ${err?.message || 'Request failed'}`);
+      }
+    }
+  }
+
+  let marketFeedCount = 0;
+  if (useMarketFeeds) {
+    const [remotiveRes, arbeitnowRes, himalayasRes] = await Promise.allSettled([
+      fetchRemotiveJobs(query),
+      fetchArbeitnowJobs(),
+      fetchHimalayasJobs(),
+    ]);
+
+    if (remotiveRes.status === 'fulfilled' && remotiveRes.value.length > 0) {
+      rawPool.push(...remotiveRes.value);
+      marketFeedCount += remotiveRes.value.length;
+      sourcesUsed.push('Remotive');
+    } else if (remotiveRes.status === 'rejected') {
+      warnings.push(`Remotive feed note: ${remotiveRes.reason?.message || 'Unavailable'}`);
+    }
+
+    if (arbeitnowRes.status === 'fulfilled' && arbeitnowRes.value.length > 0) {
+      rawPool.push(...arbeitnowRes.value);
+      marketFeedCount += arbeitnowRes.value.length;
+      sourcesUsed.push('Arbeitnow');
+    } else if (arbeitnowRes.status === 'rejected') {
+      warnings.push(`Arbeitnow feed note: ${arbeitnowRes.reason?.message || 'Unavailable'}`);
+    }
+
+    if (himalayasRes.status === 'fulfilled' && himalayasRes.value.length > 0) {
+      rawPool.push(...himalayasRes.value);
+      marketFeedCount += himalayasRes.value.length;
+      sourcesUsed.push('Himalayas');
+    } else if (himalayasRes.status === 'rejected') {
+      warnings.push(`Himalayas feed note: ${himalayasRes.reason?.message || 'Unavailable'}`);
+    }
+  }
+
+  // Filter for valid, tech/digital-agency relevant roles and deduplicate
+  const dedupedMap = new Map<string, JobListingCMS>();
+  const locFilter = location.trim().toLowerCase();
+
+  for (const raw of rawPool) {
+    if (!raw.title || !raw.company || !raw.applyUrl) continue;
+    if (raw.sourceType !== 'gemini_search' && !isTechRelevant(raw, query)) continue;
+    if (locFilter && !`${raw.location} ${raw.workplaceType}`.toLowerCase().includes(locFilter)) {
+      continue;
+    }
+
+    const id = createStableJobId(raw.applyUrl, raw.company, raw.title);
+    if (dedupedMap.has(id)) continue;
+
+    const skills = extractSkills(raw.title, raw.tags, raw.rawDescription);
+    const highlights =
+      raw.highlights && raw.highlights.length > 0
+        ? raw.highlights
+        : extractHighlightsFromText(raw.rawDescription);
+
+    dedupedMap.set(id, {
+      id,
+      title: raw.title,
+      company: raw.company,
+      companyLogo: raw.companyLogo || '',
+      location: raw.location || 'Remote',
+      workplaceType: raw.workplaceType,
+      jobType: raw.jobType,
+      category: raw.category,
+      experienceLevel: raw.experienceLevel || 'Mid-Senior',
+      salary: raw.salary || '',
+      description: truncateSummary(raw.rawDescription || `${raw.title} role at ${raw.company}.`),
+      highlights:
+        highlights.length > 0
+          ? highlights
+          : [
+              `Apply directly via ${raw.source} with verified role link`,
+              skills.length > 0
+                ? `Core stack includes ${skills.slice(0, 3).join(', ')}`
+                : `${raw.category} opportunity (${raw.workplaceType})`,
+            ],
+      skills,
+      applyUrl: raw.applyUrl,
+      source: raw.source,
+      sourceType: raw.sourceType,
+      aiCurated: raw.sourceType === 'gemini_search',
+      featured: raw.sourceType === 'gemini_search' || Boolean(raw.salary),
+      status: 'active',
+      postedAt: raw.postedAt,
+      syncedAt,
+    });
+  }
+
+  // Balance jobs across sources (prioritizing Gemini Search, then round-robin across feeds)
+  // so one high-volume feed doesn't crowd out remote software/mobile/web openings.
+  const allCandidates = Array.from(dedupedMap.values()).sort(
+    (a, b) => new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime()
+  );
+  const buckets = new Map<string, JobListingCMS[]>();
+  for (const job of allCandidates) {
+    const key = job.sourceType === 'gemini_search' ? 'Gemini' : job.source;
+    const arr = buckets.get(key) || [];
+    arr.push(job);
+    buckets.set(key, arr);
+  }
+
+  const maxItems = Math.max(1, Math.min(limit, 50));
+  let curatedJobs: JobListingCMS[] = [];
+  const geminiBucket = buckets.get('Gemini') || [];
+  curatedJobs.push(...geminiBucket.slice(0, maxItems));
+  buckets.delete('Gemini');
+
+  const feedBuckets = Array.from(buckets.values());
+  let round = 0;
+  while (curatedJobs.length < maxItems && feedBuckets.some((b) => b.length > round)) {
+    for (const bucket of feedBuckets) {
+      if (bucket[round] && curatedJobs.length < maxItems) {
+        curatedJobs.push(bucket[round]);
+      }
+    }
+    round += 1;
+  }
+
+  let geminiEnrichmentUsed = false;
+  if (enrichWithGemini && geminiConfigured && curatedJobs.length > 0) {
+    try {
+      const enriched = await enrichJobsWithGemini(geminiApiKey, curatedJobs);
+      curatedJobs = enriched.jobs;
+      geminiEnrichmentUsed = enriched.enrichedCount > 0;
+    } catch (err: any) {
+      warnings.push(`Gemini AI enrichment note: ${err?.message || 'Skipped'}`);
+    }
+  }
+
+  const existingJobs = await getFirestoreJobs();
+  const existingIds = new Set(existingJobs.map((j) => j.id));
+
+  let addedCount = 0;
+  let updatedCount = 0;
+
+  await Promise.all(
+    curatedJobs.map(async (job) => {
+      if (existingIds.has(job.id)) {
+        updatedCount += 1;
+      } else {
+        addedCount += 1;
+      }
+      await saveFirestoreDoc('jobs', job.id, job);
+    })
+  );
+
+  return {
+    success: true,
+    geminiConfigured,
+    geminiSearchUsed,
+    geminiEnrichmentUsed,
+    geminiGroundedCount,
+    marketFeedCount,
+    addedCount,
+    updatedCount,
+    totalSynced: curatedJobs.length,
+    sourcesUsed,
+    warnings,
+    syncedAt,
+    jobs: curatedJobs,
+  };
+}

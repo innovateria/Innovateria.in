@@ -129,6 +129,30 @@ export interface TechStackCMS {
   status: 'active' | 'draft';
 }
 
+export interface JobListingCMS {
+  id: string;
+  title: string;
+  company: string;
+  companyLogo?: string;
+  location: string;
+  workplaceType: 'Remote' | 'Hybrid' | 'On-site';
+  jobType: 'Full-Time' | 'Part-Time' | 'Contract' | 'Internship' | 'Freelance';
+  category: string;
+  experienceLevel?: string;
+  salary?: string;
+  description: string;
+  highlights: string[];
+  skills: string[];
+  applyUrl: string;
+  source: string;
+  sourceType: 'gemini_search' | 'market_feed' | 'manual';
+  aiCurated: boolean;
+  featured: boolean;
+  status: 'active' | 'archived';
+  postedAt: string;
+  syncedAt: string;
+}
+
 export interface CoreValueCMS {
   title: string;
   desc: string;

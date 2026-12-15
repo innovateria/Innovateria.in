@@ -7,7 +7,8 @@ import {
   getFirestoreStats, 
   getFirestoreTechStack, 
   getFirestoreProjects, 
-  getFirestoreValues 
+  getFirestoreValues,
+  getFirestoreJobs
 } from '@/lib/firestore-db';
 import { 
   Smartphone, 
@@ -28,20 +29,24 @@ import {
   Github,
   Star,
   GitFork,
-  ExternalLink
+  ExternalLink,
+  Briefcase,
+  MapPin
 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const [services, metrics, techStack, allProjects, values] = await Promise.all([
+  const [services, metrics, techStack, allProjects, values, allJobs] = await Promise.all([
     getFirestoreServices(),
     getFirestoreStats(),
     getFirestoreTechStack(),
     getFirestoreProjects(),
     getFirestoreValues(),
+    getFirestoreJobs(),
   ]);
   const featuredProjects = allProjects.filter(p => p.featured !== false);
+  const latestJobs = allJobs.filter(j => j.status !== 'archived').slice(0, 4);
 
   return (
     <div className="space-y-16 sm:space-y-20 lg:space-y-24 pb-12 sm:pb-16">
@@ -240,6 +245,105 @@ export default async function HomePage() {
       <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16">
         <FeaturedProjectsCarousel projects={featuredProjects} />
       </section>
+
+      {/* ======= LATEST MARKET TECH JOBS SHOWCASE ======= */}
+      {latestJobs.length > 0 && (
+        <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 space-y-8">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-[var(--border-color)] pb-6">
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-brand-500 uppercase tracking-widest bg-brand-500/10 px-3.5 py-1.5 rounded-full border border-brand-500/20 inline-flex items-center space-x-1.5">
+                <Briefcase size={12} />
+                <span>Live Tech Market Board</span>
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
+                Latest <span className="text-gradient-brand">Job Openings</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-400">
+                Real-time developer, mobile, AI, and remote tech opportunities curated across the market.
+              </p>
+            </div>
+            <Link
+              href="/jobs"
+              className="inline-flex items-center space-x-2 text-xs font-bold text-brand-400 hover:text-white bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 px-5 py-2.5 rounded-full transition-all shrink-0"
+            >
+              <span>Explore All {allJobs.filter(j => j.status !== 'archived').length} Jobs</span>
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+            {latestJobs.map((job) => {
+              const isExternal = /^https?:\/\//i.test(job.applyUrl);
+              return (
+                <div
+                  key={job.id}
+                  className="glass-card glass-card-hover rounded-2xl p-5 border border-white/10 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold text-brand-400 uppercase tracking-wider bg-brand-500/10 px-2.5 py-0.5 rounded-md border border-brand-500/20 truncate">
+                        {job.category}
+                      </span>
+                      <span className="text-[10px] text-gray-400 font-medium shrink-0">
+                        {job.workplaceType}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-base font-bold text-white line-clamp-2 leading-snug">
+                        {job.title}
+                      </h3>
+                      <p className="text-xs font-semibold text-brand-400 mt-1 truncate">
+                        {job.company}
+                      </p>
+                      <p className="text-[11px] text-gray-400 flex items-center space-x-1 mt-1">
+                        <MapPin size={11} className="text-brand-500 shrink-0" />
+                        <span className="truncate">{job.location}</span>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1">
+                      {(job.skills || []).slice(0, 3).map((skill, idx) => (
+                        <span
+                          key={idx}
+                          className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-gray-300"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-emerald-400 font-semibold truncate">
+                      {job.salary || job.experienceLevel || job.jobType}
+                    </span>
+                    {isExternal ? (
+                      <a
+                        href={job.applyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center space-x-1 text-xs font-bold text-brand-400 hover:text-white shrink-0"
+                      >
+                        <span>Apply</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    ) : (
+                      <Link
+                        href="/jobs"
+                        className="inline-flex items-center space-x-1 text-xs font-bold text-brand-400 hover:text-white shrink-0"
+                      >
+                        <span>View</span>
+                        <ArrowRight size={12} />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* ======= CONTACT FORM SECTION ======= */}
       <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 pt-6">

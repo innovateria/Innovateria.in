@@ -102,6 +102,12 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/jobs" className="hover:text-brand-500 transition-colors flex items-center space-x-2">
+                  <ArrowRight size={12} className="text-brand-500" />
+                  <span>Latest Tech Jobs</span>
+                </Link>
+              </li>
+              <li>
                 <Link href="/contact" className="hover:text-brand-500 transition-colors flex items-center space-x-2">
                   <ArrowRight size={12} className="text-brand-500" />
                   <span>Contact Us</span>

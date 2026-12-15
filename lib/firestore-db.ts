@@ -25,7 +25,8 @@ import {
   ProcessStepCMS, 
   AgencySettingsCMS, 
   OpenSourceProjectCMS,
-  AdminUserCMS
+  AdminUserCMS,
+  JobListingCMS
 } from '@/lib/crm-store';
 
 /**
@@ -274,6 +275,38 @@ export async function getFirestoreProjects(): Promise<ProjectCRM[]> {
 
 export async function getFirestoreTechStack(): Promise<TechStackCMS[]> {
   return await fetchFirestoreCollection<TechStackCMS>('techStack');
+}
+
+export async function getFirestoreJobs(): Promise<JobListingCMS[]> {
+  const items = await fetchFirestoreCollection<JobListingCMS>('jobs');
+  return items
+    .map((job) => ({
+      id: job.id || `job-${Math.random().toString(36).substring(2, 9)}`,
+      title: job.title || 'Software Engineer',
+      company: job.company || 'Technology Partner',
+      companyLogo: job.companyLogo || '',
+      location: job.location || 'Remote',
+      workplaceType: (job.workplaceType || 'Remote') as JobListingCMS['workplaceType'],
+      jobType: (job.jobType || 'Full-Time') as JobListingCMS['jobType'],
+      category: job.category || 'Software Engineering',
+      experienceLevel: job.experienceLevel || 'Mid-Senior',
+      salary: job.salary || '',
+      description: job.description || '',
+      highlights: Array.isArray(job.highlights) ? job.highlights : [],
+      skills: Array.isArray(job.skills) ? job.skills : [],
+      applyUrl: job.applyUrl || '/contact',
+      source: job.source || 'Live Market Feed',
+      sourceType: (job.sourceType || 'market_feed') as JobListingCMS['sourceType'],
+      aiCurated: Boolean(job.aiCurated),
+      featured: Boolean(job.featured),
+      status: (job.status || 'active') as JobListingCMS['status'],
+      postedAt: job.postedAt || new Date().toISOString(),
+      syncedAt: job.syncedAt || new Date().toISOString(),
+    }))
+    .sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      return new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime();
+    });
 }
 
 export async function getFirestoreTeam(): Promise<TeamMemberCMS[]> {
