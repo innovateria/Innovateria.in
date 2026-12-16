@@ -90,8 +90,49 @@ const KNOWN_TECH_SKILLS = [
   'Digital Marketing',
 ];
 
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
+  'gemini-3-flash-preview',
+];
+
+async function callGeminiWithFallback(
+  apiKey: string,
+  body: Record<string, any>,
+  timeoutMs = 20000
+): Promise<{ payload: any; model: string }> {
+  let lastError = 'Gemini request failed';
+
+  for (const model of GEMINI_MODELS) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      if (res.ok) {
+        const payload = await res.json();
+        return { payload, model };
+      }
+
+      const errText = await res.text().catch(() => '');
+      lastError = `HTTP ${res.status} on ${model}: ${errText.slice(0, 140)}`;
+      if (![404, 429, 500, 503].includes(res.status)) {
+        break;
+      }
+    } catch (err: any) {
+      lastError = `${model} error: ${err?.message || 'Timeout'}`;
+    }
+  }
+
+  throw new Error(lastError);
+}
 
 function decodeHtmlEntities(input: string): string {
   return input
@@ -430,25 +471,17 @@ Return ONLY a JSON array (no markdown commentary) where each element has:
 }
 Only include real jobs with valid HTTPS applyUrl links found in search results.`;
 
-  const res = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(25000),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const { payload } = await callGeminiWithFallback(
+    apiKey,
+    {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       tools: [{ google_search: {} }],
       generationConfig: {
         temperature: 0.2,
       },
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini Search Grounding HTTP ${res.status}: ${errText.slice(0, 180)}`);
-  }
-
-  const payload = await res.json();
+    },
+    20000
+  );
   const rawText: string =
     payload?.candidates?.[0]?.content?.parts
       ?.map((p: any) => p.text || '')
@@ -487,17 +520,22 @@ async function enrichJobsWithGemini(
 ): Promise<{ jobs: JobListingCMS[]; enrichedCount: number }> {
   if (jobs.length === 0) return { jobs, enrichedCount: 0 };
 
-  const batch = jobs.slice(0, 18);
-  const compactInput = batch.map((j) => ({
-    id: j.id,
-    title: j.title,
-    company: j.company,
-    category: j.category,
-    skills: j.skills,
-    description: j.description.slice(0, 400),
-  }));
+  const chunkSize = 8;
+  const targetJobs = jobs.slice(0, 24);
+  const byId = new Map<string, any>();
 
-  const prompt = `You are a technical recruiter AI for Innovateria. Clean and standardize these job listings into concise, candidate-ready summaries.
+  for (let i = 0; i < targetJobs.length; i += chunkSize) {
+    const chunk = targetJobs.slice(i, i + chunkSize);
+    const compactInput = chunk.map((j) => ({
+      id: j.id,
+      title: j.title,
+      company: j.company,
+      category: j.category,
+      skills: j.skills,
+      description: j.description.slice(0, 360),
+    }));
+
+    const prompt = `You are a technical recruiter AI for Innovateria. Clean and standardize these job listings into concise, candidate-ready summaries.
 For each job id in the input array, return JSON with:
 {
   "items": [
@@ -513,35 +551,29 @@ For each job id in the input array, return JSON with:
 }
 Input: ${JSON.stringify(compactInput)}`;
 
-  const res = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(25000),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
+    const { payload } = await callGeminiWithFallback(
+      apiKey,
+      {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
       },
-    }),
-  });
+      25000
+    );
 
-  if (!res.ok) {
-    throw new Error(`Gemini Enrichment HTTP ${res.status}`);
-  }
+    const rawText: string = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = extractJsonBlock(rawText);
+    const enrichedItems: any[] = Array.isArray(parsed?.items)
+      ? parsed.items
+      : Array.isArray(parsed)
+      ? parsed
+      : [];
 
-  const payload = await res.json();
-  const rawText: string = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const parsed = extractJsonBlock(rawText);
-  const enrichedItems: any[] = Array.isArray(parsed?.items)
-    ? parsed.items
-    : Array.isArray(parsed)
-    ? parsed
-    : [];
-
-  const byId = new Map<string, any>();
-  for (const item of enrichedItems) {
-    if (item?.id) byId.set(String(item.id), item);
+    for (const item of enrichedItems) {
+      if (item?.id) byId.set(String(item.id), item);
+    }
   }
 
   let enrichedCount = 0;
@@ -644,13 +676,24 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
 
   // Filter for valid, tech/digital-agency relevant roles and deduplicate
   const dedupedMap = new Map<string, JobListingCMS>();
-  const locFilter = location.trim().toLowerCase();
+  const locationTokens = location
+    .toLowerCase()
+    .split(/[,&/|]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && t !== 'global');
 
   for (const raw of rawPool) {
     if (!raw.title || !raw.company || !raw.applyUrl) continue;
     if (raw.sourceType !== 'gemini_search' && !isTechRelevant(raw, query)) continue;
-    if (locFilter && !`${raw.location} ${raw.workplaceType}`.toLowerCase().includes(locFilter)) {
-      continue;
+    if (locationTokens.length > 0) {
+      const locHaystack = `${raw.location} ${raw.workplaceType}`.toLowerCase();
+      const matchesLocation = locationTokens.some((tok) => {
+        if (tok === 'remote' && (raw.workplaceType === 'Remote' || /worldwide|anywhere/i.test(locHaystack))) {
+          return true;
+        }
+        return locHaystack.includes(tok);
+      });
+      if (!matchesLocation) continue;
     }
 
     const id = createStableJobId(raw.applyUrl, raw.company, raw.title);
