@@ -17,8 +17,10 @@ import {
   ArrowRight,
   Star,
   Cpu,
+  FileText,
 } from 'lucide-react';
 import { JobListingCMS } from '@/lib/crm-store';
+import JobDescriptionContent from '@/components/JobDescriptionContent';
 
 interface JobsClientViewProps {
   initialJobs: JobListingCMS[];
@@ -390,17 +392,17 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
         )}
       </section>
 
-      {/* ======= JOB DETAILS MODAL ======= */}
+      {/* ======= JOB DETAILS MODAL (COMPLETE JD) ======= */}
       {selectedJob && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setSelectedJob(null)}
         >
           <div
-            className="glass-card w-full max-w-2xl rounded-3xl border border-[color:var(--border-color)] bg-[color:var(--card-bg)] p-6 sm:p-8 space-y-6 shadow-2xl my-auto"
+            className="glass-card w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl border border-[color:var(--border-color)] bg-[color:var(--card-bg)] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border-color)] pb-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border-color)] p-6 sm:px-8 sm:pt-7 sm:pb-4 shrink-0">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-bold text-brand-400 uppercase tracking-wider bg-brand-500/10 px-2.5 py-0.5 rounded-md border border-brand-500/20">
@@ -433,80 +435,102 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-2xl bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)]">
-                <span className="text-[10px] text-[color:var(--text-muted)] block">Experience</span>
-                <strong className="text-[color:var(--text-primary)]">
-                  {selectedJob.experienceLevel || 'Mid-Senior'}
-                </strong>
-              </div>
-              <div className="p-3 rounded-2xl bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)]">
-                <span className="text-[10px] text-[color:var(--text-muted)] block">Compensation</span>
-                <strong className="text-emerald-400">
-                  {selectedJob.salary || 'Competitive / Market'}
-                </strong>
-              </div>
-              <div className="p-3 rounded-2xl bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)] col-span-2 sm:col-span-1">
-                <span className="text-[10px] text-[color:var(--text-muted)] block">Market Source</span>
-                <strong className="text-[color:var(--text-primary)]">{selectedJob.source}</strong>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--text-muted)] flex items-center space-x-1.5">
-                <Layers size={13} className="text-brand-500" />
-                <span>Role Summary</span>
-              </h4>
-              <p className="text-xs sm:text-sm text-[color:var(--text-secondary)] leading-relaxed">
-                {selectedJob.description}
-              </p>
-            </div>
-
-            {selectedJob.highlights && selectedJob.highlights.length > 0 && (
-              <div className="space-y-2.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--text-muted)]">
-                  Key Highlights
-                </h4>
-                <ul className="space-y-2">
-                  {selectedJob.highlights.map((item, idx) => (
-                    <li
-                      key={idx}
-                      className="text-xs text-[color:var(--text-secondary)] flex items-start space-x-2"
-                    >
-                      <CheckCircle2 size={14} className="text-brand-500 shrink-0 mt-0.5" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {selectedJob.skills && selectedJob.skills.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--text-muted)] flex items-center space-x-1.5">
-                  <Cpu size={13} className="text-brand-500" />
-                  <span>Required Technologies</span>
-                </h4>
-                <div className="flex flex-wrap gap-2">
-                  {selectedJob.skills.map((skill, idx) => (
-                    <span
-                      key={idx}
-                      className="text-xs px-3 py-1 rounded-full bg-brand-500/10 border border-brand-500/20 text-brand-400 font-semibold"
-                    >
-                      {skill}
-                    </span>
-                  ))}
+            <div className="flex-1 overflow-y-auto p-6 sm:px-8 space-y-6">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3 rounded-2xl bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)]">
+                  <span className="text-[10px] text-[color:var(--text-muted)] block">Experience</span>
+                  <strong className="text-[color:var(--text-primary)]">
+                    {selectedJob.experienceLevel || 'Mid-Senior'}
+                  </strong>
+                </div>
+                <div className="p-3 rounded-2xl bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)]">
+                  <span className="text-[10px] text-[color:var(--text-muted)] block">Compensation</span>
+                  <strong className="text-emerald-400">
+                    {selectedJob.salary || 'Competitive / Market'}
+                  </strong>
+                </div>
+                <div className="p-3 rounded-2xl bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)] col-span-2 sm:col-span-1">
+                  <span className="text-[10px] text-[color:var(--text-muted)] block">Market Source</span>
+                  <strong className="text-[color:var(--text-primary)]">{selectedJob.source}</strong>
                 </div>
               </div>
-            )}
 
-            <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-[color:var(--border-color)]">
+              {selectedJob.description && (
+                <div className="p-4 rounded-2xl bg-brand-500/5 border border-brand-500/20 space-y-1.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-brand-400 flex items-center space-x-1.5">
+                    <Layers size={13} className="text-brand-500" />
+                    <span>Role Overview</span>
+                  </h4>
+                  <p className="text-xs sm:text-sm text-[color:var(--text-secondary)] leading-relaxed">
+                    {selectedJob.description}
+                  </p>
+                </div>
+              )}
+
+              {selectedJob.highlights && selectedJob.highlights.length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--text-muted)]">
+                    Key Highlights
+                  </h4>
+                  <ul className="space-y-2">
+                    {selectedJob.highlights.map((item, idx) => (
+                      <li
+                        key={idx}
+                        className="text-xs text-[color:var(--text-secondary)] flex items-start space-x-2"
+                      >
+                        <CheckCircle2 size={14} className="text-brand-500 shrink-0 mt-0.5" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="space-y-3 pt-2 border-t border-[color:var(--border-color)]">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--text-muted)] flex items-center space-x-1.5">
+                  <FileText size={13} className="text-brand-500" />
+                  <span>Complete Job Description (JD)</span>
+                </h4>
+                <JobDescriptionContent
+                  fullDescription={selectedJob.fullDescription}
+                  summary={selectedJob.description}
+                />
+              </div>
+
+              {selectedJob.skills && selectedJob.skills.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-[color:var(--border-color)]">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[color:var(--text-muted)] flex items-center space-x-1.5">
+                    <Cpu size={13} className="text-brand-500" />
+                    <span>Required Technologies</span>
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedJob.skills.map((skill, idx) => (
+                      <span
+                        key={idx}
+                        className="text-xs px-3 py-1 rounded-full bg-brand-500/10 border border-brand-500/20 text-brand-400 font-semibold"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 p-5 sm:px-8 border-t border-[color:var(--border-color)] bg-[color:var(--card-bg)] shrink-0">
               <button
                 onClick={() => setSelectedJob(null)}
-                className="flex-1 py-3 rounded-xl glass-card text-xs font-semibold text-[color:var(--text-secondary)] hover:text-white border border-[color:var(--border-color)] transition-all"
+                className="py-3 px-5 rounded-xl glass-card text-xs font-semibold text-[color:var(--text-secondary)] hover:text-white border border-[color:var(--border-color)] transition-all"
               >
                 Close
               </button>
+              <Link
+                href={`/jobs/${selectedJob.id}`}
+                className="inline-flex items-center justify-center space-x-1.5 py-3 px-5 rounded-xl glass-card text-xs font-semibold text-brand-400 hover:text-white border border-brand-500/30 transition-all"
+              >
+                <FileText size={13} />
+                <span>Open Full Page JD</span>
+              </Link>
               {/^https?:\/\//i.test(selectedJob.applyUrl) ? (
                 <a
                   href={selectedJob.applyUrl}

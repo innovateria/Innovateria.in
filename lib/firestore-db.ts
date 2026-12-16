@@ -292,6 +292,7 @@ export async function getFirestoreJobs(): Promise<JobListingCMS[]> {
       experienceLevel: job.experienceLevel || 'Mid-Senior',
       salary: job.salary || '',
       description: job.description || '',
+      fullDescription: job.fullDescription || job.description || '',
       highlights: Array.isArray(job.highlights) ? job.highlights : [],
       skills: Array.isArray(job.skills) ? job.skills : [],
       applyUrl: job.applyUrl || '/contact',

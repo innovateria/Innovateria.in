@@ -55,6 +55,7 @@ export async function POST(request: Request) {
       experienceLevel: body.experienceLevel || 'Mid-Senior',
       salary: body.salary || '',
       description: String(body.description || '').trim(),
+      fullDescription: String(body.fullDescription || body.description || '').trim(),
       highlights: Array.isArray(body.highlights) ? body.highlights : [],
       skills: Array.isArray(body.skills) ? body.skills : [],
       applyUrl: String(body.applyUrl || '/contact').trim(),

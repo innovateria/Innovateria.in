@@ -55,6 +55,7 @@ const EMPTY_FORM = {
   experienceLevel: 'Mid-Senior',
   salary: '',
   description: '',
+  fullDescription: '',
   highlights: '',
   skills: 'Next.js, TypeScript, Firebase',
   applyUrl: '/contact',
@@ -155,6 +156,7 @@ export default function AdminJobsPage() {
       experienceLevel: job.experienceLevel || 'Mid-Senior',
       salary: job.salary || '',
       description: job.description,
+      fullDescription: job.fullDescription || job.description,
       highlights: (job.highlights || []).join('\n'),
       skills: (job.skills || []).join(', '),
       applyUrl: job.applyUrl,
@@ -614,12 +616,22 @@ export default function AdminJobsPage() {
                 />
               </div>
               <div>
-                <label className="text-gray-400 block mb-1">Description *</label>
+                <label className="text-gray-400 block mb-1">Short Card Summary *</label>
                 <textarea
                   required
-                  rows={3}
+                  rows={2}
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-gray-400 block mb-1">Complete Job Description (Full JD)</label>
+                <textarea
+                  rows={5}
+                  value={form.fullDescription}
+                  onChange={(e) => setForm({ ...form, fullDescription: e.target.value })}
+                  placeholder="Full responsibilities, requirements, qualifications, and benefits..."
                   className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white"
                 />
               </div>

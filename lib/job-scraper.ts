@@ -147,11 +147,22 @@ function decodeHtmlEntities(input: string): string {
 function stripHtml(raw: string): string {
   const decoded = decodeHtmlEntities(raw || '');
   return decoded
-    .replace(/<\/(p|div|li|h[1-6]|br)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '\n• ')
+    .replace(/<\/(h[1-6])>/gi, '\n\n')
+    .replace(/<(h[1-6])[^>]*>/gi, '\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|ul|ol)>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/[ \t]+/g, ' ')
-    .replace(/\n\s*\n+/g, '\n')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+function formatFullDescription(text: string, maxLength = 12000): string {
+  const cleaned = (text || '').trim();
+  if (cleaned.length <= maxLength) return cleaned;
+  return `${cleaned.slice(0, maxLength).trimEnd()}\n\n...`;
 }
 
 function truncateSummary(text: string, maxLength = 260): string {
@@ -717,6 +728,9 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
       experienceLevel: raw.experienceLevel || 'Mid-Senior',
       salary: raw.salary || '',
       description: truncateSummary(raw.rawDescription || `${raw.title} role at ${raw.company}.`),
+      fullDescription: formatFullDescription(
+        raw.rawDescription || `${raw.title} role at ${raw.company}.`
+      ),
       highlights:
         highlights.length > 0
           ? highlights

@@ -1,5 +1,5 @@
 import { MetadataRoute } from 'next';
-import { getFirestoreServices, getFirestoreProjects, getFirestoreOpenSource } from '@/lib/firestore-db';
+import { getFirestoreServices, getFirestoreProjects, getFirestoreOpenSource, getFirestoreJobs } from '@/lib/firestore-db';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://innovateria.in';
@@ -27,10 +27,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/disclaimer`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.3 },
   ];
 
-  const [services, projects, openSource] = await Promise.all([
+  const [services, projects, openSource, jobs] = await Promise.all([
     getFirestoreServices(),
     getFirestoreProjects(),
     getFirestoreOpenSource(),
+    getFirestoreJobs(),
   ]);
 
   // 2. Dynamic project pages (/projects/[id])
@@ -50,5 +51,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  return [...staticPages, ...projectPages, ...servicePages];
+  // 4. Dynamic job detail pages (/jobs/[id])
+  const jobPages: MetadataRoute.Sitemap = jobs
+    .filter((j) => j.status !== 'archived')
+    .map((j) => ({
+      url: `${baseUrl}/jobs/${j.id}`,
+      lastModified: new Date(j.syncedAt || j.postedAt || Date.now()),
+      changeFrequency: 'daily',
+      priority: 0.8,
+    }));
+
+  return [...staticPages, ...projectPages, ...servicePages, ...jobPages];
 }

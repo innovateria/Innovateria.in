@@ -141,6 +141,7 @@ export interface JobListingCMS {
   experienceLevel?: string;
   salary?: string;
   description: string;
+  fullDescription?: string;
   highlights: string[];
   skills: string[];
   applyUrl: string;
