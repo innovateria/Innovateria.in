@@ -17,6 +17,7 @@ import {
 import { fetchFirestoreDoc, getFirestoreJobs } from '@/lib/firestore-db';
 import { JobListingCMS } from '@/lib/crm-store';
 import JobDescriptionContent from '@/components/JobDescriptionContent';
+import JobDetailActions from '@/components/JobDetailActions';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,10 +73,12 @@ export default async function JobDetailPage({
     month: 'short',
     day: 'numeric',
   });
+  const wordCount = (job.fullDescription || job.description || '').split(/\s+/).filter(Boolean).length;
+  const readMinutes = Math.max(1, Math.ceil(wordCount / 220));
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 py-8 sm:py-12 space-y-10 sm:space-y-14">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <Link
           href="/jobs"
           className="inline-flex items-center space-x-2 text-xs font-bold text-brand-400 hover:text-white bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 px-4 py-2 rounded-full transition-all"
@@ -83,6 +86,8 @@ export default async function JobDetailPage({
           <ArrowLeft size={14} />
           <span>Back to All Jobs</span>
         </Link>
+
+        <JobDetailActions jobId={job.id} jobTitle={job.title} company={job.company} />
       </div>
 
       {/* Header & Apply Summary */}
@@ -152,11 +157,16 @@ export default async function JobDetailPage({
             )}
 
             {/* Complete Job Description (Full JD) */}
-            <div className="space-y-4 pt-4 border-t border-[color:var(--border-color)]">
-              <h2 className="text-lg sm:text-xl font-extrabold text-[color:var(--text-primary)] flex items-center space-x-2">
-                <FileText size={18} className="text-brand-500" />
-                <span>Complete Job Description</span>
-              </h2>
+            <div id="complete-jd" className="space-y-4 pt-4 border-t border-[color:var(--border-color)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-[color:var(--text-primary)] flex items-center space-x-2">
+                  <FileText size={18} className="text-brand-500" />
+                  <span>Complete Job Description</span>
+                </h2>
+                <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)] text-[color:var(--text-muted)]">
+                  ~{readMinutes} min read
+                </span>
+              </div>
               <JobDescriptionContent
                 fullDescription={job.fullDescription}
                 summary={job.description}
