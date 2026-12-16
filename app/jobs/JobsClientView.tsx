@@ -147,13 +147,13 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
 
   const hasActiveFilters = Boolean(
     searchQuery ||
-      selectedCategory !== 'All' ||
-      selectedWorkplace !== 'All' ||
-      selectedJobType !== 'All' ||
-      selectedSkill ||
-      onlySalary ||
-      onlyGemini ||
-      tabMode === 'saved'
+    selectedCategory !== 'All' ||
+    selectedWorkplace !== 'All' ||
+    selectedJobType !== 'All' ||
+    selectedSkill ||
+    onlySalary ||
+    onlyGemini ||
+    tabMode === 'saved'
   );
 
   const resetAllFilters = () => {
@@ -183,124 +183,147 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
 
   return (
     <div className="min-h-screen bg-[color:var(--bg-primary)] text-[color:var(--text-primary)] transition-colors duration-300 selection:bg-brand-500/30">
-      {/* ======= INTERACTIVE HERO SEARCH HEADER ======= */}
-      <section className="relative pt-10 sm:pt-14 pb-8 overflow-hidden border-b border-[color:var(--border-color)]">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-brand-500/15 rounded-full blur-3xl -z-10 pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-blue-600/10 rounded-full blur-3xl -z-10 pointer-events-none" />
-
-        <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 space-y-6">
-          <div className="text-center space-y-4 max-w-4xl mx-auto">
-            <div className="inline-flex items-center space-x-2 bg-brand-500/10 border border-brand-500/30 px-4 py-1.5 rounded-full text-brand-500 dark:text-brand-400 text-xs font-bold tracking-wider uppercase shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Live Tech Market • {stats.total} Open Roles</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              Explore <span className="text-gradient-brand">Interactive Tech Jobs</span>
-            </h1>
-
-            <p className="text-xs sm:text-base text-[color:var(--text-secondary)] max-w-2xl mx-auto leading-relaxed">
-              Filter by role, workplace, compensation, and live skills—or bookmark openings to build your shortlist. Click any role to view its complete JD.
-            </p>
-          </div>
-
-          {/* Primary Spotlight Search Bar */}
-          <div className="max-w-4xl mx-auto space-y-3">
-            <div className="glass-card p-2 rounded-2xl border border-[color:var(--border-color)] shadow-2xl flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
-                <Search
-                  size={17}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-500"
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search role title, company, Python, AI, Security, React..."
-                  className="w-full pl-11 pr-9 py-3 rounded-xl bg-[color:var(--card-inner-bg)] border border-transparent text-[color:var(--text-primary)] text-xs sm:text-sm placeholder-[color:var(--text-muted)] focus:outline-none focus:border-brand-500 transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]"
-                    aria-label="Clear search"
-                  >
-                    <X size={15} />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setTabMode(tabMode === 'all' ? 'saved' : 'all')}
-                  className={`flex-1 sm:flex-none inline-flex items-center justify-center space-x-2 px-4 py-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                    tabMode === 'saved'
-                      ? 'bg-gradient-brand text-white border-transparent shadow-lg'
-                      : 'bg-[color:var(--card-inner-bg)] border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
-                  }`}
-                >
-                  <Bookmark size={14} className={tabMode === 'saved' ? 'fill-white' : ''} />
-                  <span>Saved ({savedIds.length})</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Trending Skill Quick-Filter Chips */}
-            {trendingSkills.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none justify-start sm:justify-center">
-                <span className="text-[11px] font-semibold text-[color:var(--text-muted)] shrink-0">
-                  Trending skills:
+      {/* ======= COMPACT JOB-FIRST COMMAND HEADER ======= */}
+      <section className="relative pt-6 sm:pt-8 pb-5 border-b border-[color:var(--border-color)] bg-gradient-to-b from-brand-500/[0.05] to-transparent">
+        <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 space-y-4">
+          {/* Top Compact Strip: Title + Inline Market Telemetry + Quick Toggles */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                  Tech <span className="text-gradient-brand">Jobs Board</span>
+                </h1>
+                <span className="inline-flex items-center space-x-1.5 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full text-emerald-400 text-[11px] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>{stats.total} Live Roles</span>
                 </span>
-                {trendingSkills.map((skill) => {
-                  const active = selectedSkill.toLowerCase() === skill.toLowerCase();
-                  return (
-                    <button
-                      key={skill}
-                      onClick={() => setSelectedSkill(active ? '' : skill)}
-                      className={`text-[11px] px-3 py-1 rounded-full font-semibold transition-all shrink-0 cursor-pointer border ${
-                        active
-                          ? 'bg-gradient-brand text-white border-transparent shadow-md'
-                          : 'bg-[color:var(--card-inner-bg)] text-[color:var(--text-secondary)] border-[color:var(--border-color)] hover:border-brand-500/50'
-                      }`}
-                    >
-                      {skill}
-                    </button>
-                  );
-                })}
+                <span className="text-xs text-[color:var(--text-muted)] font-mono">
+                  • Synced {stats.latestSync}
+                </span>
               </div>
-            )}
+              <p className="text-xs sm:text-sm text-[color:var(--text-secondary)]">
+                Instant access to verified market openings—search, filter, and click any role to open its complete JD.
+              </p>
+            </div>
+
+            {/* Quick Power-User Toggles */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                onClick={() =>
+                  setSelectedWorkplace(selectedWorkplace === 'Remote' ? 'All' : 'Remote')
+                }
+                className={`inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${selectedWorkplace === 'Remote'
+                  ? 'bg-gradient-brand text-white border-transparent shadow-md'
+                  : 'glass-card border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
+                  }`}
+              >
+                <Globe size={13} />
+                <span>Remote ({stats.remote})</span>
+              </button>
+
+              <button
+                onClick={() => setOnlySalary(!onlySalary)}
+                className={`inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${onlySalary
+                  ? 'bg-gradient-brand text-white border-transparent shadow-md'
+                  : 'glass-card border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
+                  }`}
+              >
+                <DollarSign size={13} />
+                <span>With Salary ({stats.withSalary})</span>
+              </button>
+
+              <button
+                onClick={() => setTabMode(tabMode === 'all' ? 'saved' : 'all')}
+                className={`inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${tabMode === 'saved'
+                  ? 'bg-gradient-brand text-white border-transparent shadow-md'
+                  : 'glass-card border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
+                  }`}
+              >
+                <Bookmark size={13} className={tabMode === 'saved' ? 'fill-white' : ''} />
+                <span>Saved ({savedIds.length})</span>
+              </button>
+            </div>
           </div>
 
-          {/* Compact Live Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-4xl mx-auto">
-            <div className="glass-card px-4 py-3 rounded-2xl border border-[color:var(--border-color)] flex items-center justify-between">
-              <span className="text-xs text-[color:var(--text-muted)]">Open Roles</span>
-              <strong className="text-lg font-extrabold font-mono">{stats.total}</strong>
+          {/* Full-Width Interactive Search + Quick Domain Selector */}
+          <div className="glass-card p-2 rounded-2xl border border-[color:var(--border-color)] shadow-lg flex flex-col md:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search
+                size={16}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-500"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by title, company, location, or skill (e.g. React, Cyber Security, Python, Remote)..."
+                className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-[color:var(--card-inner-bg)] border border-transparent text-[color:var(--text-primary)] text-xs sm:text-sm placeholder-[color:var(--text-muted)] focus:outline-none focus:border-brand-500 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]"
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
             </div>
-            <div className="glass-card px-4 py-3 rounded-2xl border border-[color:var(--border-color)] flex items-center justify-between">
-              <span className="text-xs text-[color:var(--text-muted)]">Remote</span>
-              <strong className="text-lg font-extrabold font-mono text-brand-400">
-                {stats.remote}
-              </strong>
-            </div>
-            <div className="glass-card px-4 py-3 rounded-2xl border border-[color:var(--border-color)] flex items-center justify-between">
-              <span className="text-xs text-[color:var(--text-muted)]">With Salary</span>
-              <strong className="text-lg font-extrabold font-mono text-emerald-400">
-                {stats.withSalary}
-              </strong>
-            </div>
-            <div className="glass-card px-4 py-3 rounded-2xl border border-[color:var(--border-color)] flex items-center justify-between">
-              <span className="text-xs text-[color:var(--text-muted)]">Synced</span>
-              <strong className="text-sm font-extrabold font-mono text-blue-400">
-                {stats.latestSync}
-              </strong>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                aria-label="Filter by domain"
+                className="w-full md:w-56 px-3.5 py-2.5 rounded-xl bg-[color:var(--card-inner-bg)] border border-[color:var(--border-color)] text-xs font-semibold text-[color:var(--text-primary)] focus:outline-none focus:border-brand-500"
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat === 'All' ? `All Domains (${activeJobs.length})` : cat}
+                  </option>
+                ))}
+              </select>
+
+              {hasActiveFilters && (
+                <button
+                  onClick={resetAllFilters}
+                  className="inline-flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 text-brand-400 border border-brand-500/30 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                >
+                  <RotateCcw size={13} />
+                  <span>Reset</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {/* Wrapped Skill Quick-Chips (No horizontal clipping) */}
+          {trendingSkills.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-[color:var(--text-muted)] mr-1">
+                Quick Skills:
+              </span>
+              {trendingSkills.map((skill) => {
+                const active = selectedSkill.toLowerCase() === skill.toLowerCase();
+                return (
+                  <button
+                    key={skill}
+                    onClick={() => setSelectedSkill(active ? '' : skill)}
+                    className={`text-[11px] px-2.5 py-1 rounded-full font-semibold transition-all cursor-pointer border ${active
+                      ? 'bg-gradient-brand text-white border-transparent shadow-sm'
+                      : 'bg-[color:var(--card-inner-bg)] text-[color:var(--text-secondary)] border-[color:var(--border-color)] hover:border-brand-500/50'
+                      }`}
+                  >
+                    {skill}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
       {/* ======= INTERACTIVE WORKSPACE (SIDEBAR + LIVE BOARD) ======= */}
-      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 py-8 sm:py-10">
+      <section className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 2xl:px-16 py-6 sm:py-8">
         {/* Mobile Filter Drawer Trigger */}
         <div className="flex lg:hidden items-center justify-between gap-3 mb-5">
           <button
@@ -319,9 +342,8 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           {/* LEFT INTERACTIVE FILTER SIDEBAR */}
           <aside
-            className={`lg:col-span-3 space-y-5 lg:sticky lg:top-24 ${
-              mobileFiltersOpen ? 'block' : 'hidden lg:block'
-            }`}
+            className={`lg:col-span-3 space-y-5 lg:sticky lg:top-24 ${mobileFiltersOpen ? 'block' : 'hidden lg:block'
+              }`}
           >
             <div className="glass-card rounded-3xl p-5 border border-[color:var(--border-color)] space-y-6">
               <div className="flex items-center justify-between border-b border-[color:var(--border-color)] pb-3">
@@ -384,11 +406,10 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                       <button
                         key={wp}
                         onClick={() => setSelectedWorkplace(wp)}
-                        className={`text-xs px-3 py-2 rounded-xl font-semibold transition-all cursor-pointer flex items-center justify-between border ${
-                          selectedWorkplace === wp
-                            ? 'bg-gradient-brand text-white border-transparent shadow-md'
-                            : 'bg-[color:var(--card-inner-bg)] border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:border-brand-500/40'
-                        }`}
+                        className={`text-xs px-3 py-2 rounded-xl font-semibold transition-all cursor-pointer flex items-center justify-between border ${selectedWorkplace === wp
+                          ? 'bg-gradient-brand text-white border-transparent shadow-md'
+                          : 'bg-[color:var(--card-inner-bg)] border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:border-brand-500/40'
+                          }`}
                       >
                         <span>{wp}</span>
                         <span className="text-[10px] opacity-80">{count}</span>
@@ -408,11 +429,10 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                     <button
                       key={jt}
                       onClick={() => setSelectedJobType(jt)}
-                      className={`text-[11px] px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer border ${
-                        selectedJobType === jt
-                          ? 'bg-gradient-brand text-white border-transparent'
-                          : 'bg-[color:var(--card-inner-bg)] border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:border-brand-500/40'
-                      }`}
+                      className={`text-[11px] px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer border ${selectedJobType === jt
+                        ? 'bg-gradient-brand text-white border-transparent'
+                        : 'bg-[color:var(--card-inner-bg)] border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:border-brand-500/40'
+                        }`}
                     >
                       {jt}
                     </button>
@@ -435,11 +455,10 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                       <button
                         key={cat}
                         onClick={() => setSelectedCategory(cat)}
-                        className={`w-full text-xs px-3 py-2 rounded-xl font-medium transition-all cursor-pointer flex items-center justify-between ${
-                          selectedCategory === cat
-                            ? 'bg-brand-500/20 text-brand-400 border border-brand-500/40 font-bold'
-                            : 'hover:bg-[color:var(--card-inner-bg)] text-[color:var(--text-secondary)] border border-transparent'
-                        }`}
+                        className={`w-full text-xs px-3 py-2 rounded-xl font-medium transition-all cursor-pointer flex items-center justify-between ${selectedCategory === cat
+                          ? 'bg-brand-500/20 text-brand-400 border border-brand-500/40 font-bold'
+                          : 'hover:bg-[color:var(--card-inner-bg)] text-[color:var(--text-secondary)] border border-transparent'
+                          }`}
                       >
                         <span className="truncate">{cat}</span>
                         <span className="text-[10px] px-2 py-0.5 rounded-md bg-[color:var(--card-inner-bg)] text-[color:var(--text-muted)]">
@@ -509,11 +528,10 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                     onClick={() => setViewMode('grid')}
                     title="Grid View"
                     aria-label="Grid View"
-                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                      viewMode === 'grid'
-                        ? 'bg-gradient-brand text-white'
-                        : 'text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
-                    }`}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'grid'
+                      ? 'bg-gradient-brand text-white'
+                      : 'text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
+                      }`}
                   >
                     <LayoutGrid size={14} />
                   </button>
@@ -521,11 +539,10 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                     onClick={() => setViewMode('list')}
                     title="List View"
                     aria-label="List View"
-                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                      viewMode === 'list'
-                        ? 'bg-gradient-brand text-white'
-                        : 'text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
-                    }`}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'list'
+                      ? 'bg-gradient-brand text-white'
+                      : 'text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]'
+                      }`}
                   >
                     <List size={14} />
                   </button>
@@ -548,18 +565,16 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                     <Link
                       key={job.id}
                       href={`/jobs/${job.id}`}
-                      className={`glass-card glass-card-hover rounded-3xl p-5 sm:p-6 border border-[color:var(--border-color)] bg-[color:var(--card-bg)] group cursor-pointer relative overflow-hidden transition-all duration-300 ${
-                        viewMode === 'list'
-                          ? 'flex flex-col md:flex-row md:items-center justify-between gap-5'
-                          : 'flex flex-col justify-between space-y-4'
-                      }`}
+                      className={`glass-card glass-card-hover rounded-3xl p-5 sm:p-6 border border-[color:var(--border-color)] bg-[color:var(--card-bg)] group cursor-pointer relative overflow-hidden transition-all duration-300 ${viewMode === 'list'
+                        ? 'flex flex-col md:flex-row md:items-center justify-between gap-5'
+                        : 'flex flex-col justify-between space-y-4'
+                        }`}
                     >
                       <div className="absolute top-0 right-0 w-24 h-24 bg-brand-500/5 rounded-full blur-xl group-hover:bg-brand-500/15 transition-all pointer-events-none" />
 
                       <div
-                        className={`relative z-10 ${
-                          viewMode === 'list' ? 'flex-1 space-y-3' : 'space-y-3.5'
-                        }`}
+                        className={`relative z-10 ${viewMode === 'list' ? 'flex-1 space-y-3' : 'space-y-3.5'
+                          }`}
                       >
                         {/* Top Badges & Bookmark */}
                         <div className="flex items-center justify-between gap-2">
@@ -587,11 +602,10 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                             }}
                             title={saved ? 'Remove from saved' : 'Save job'}
                             aria-label={saved ? 'Remove from saved' : 'Save job'}
-                            className={`p-1.5 rounded-xl border transition-all shrink-0 cursor-pointer ${
-                              saved
-                                ? 'bg-brand-500/20 border-brand-500/40 text-brand-400'
-                                : 'bg-[color:var(--card-inner-bg)] border-[color:var(--border-color)] text-[color:var(--text-muted)] hover:text-brand-400'
-                            }`}
+                            className={`p-1.5 rounded-xl border transition-all shrink-0 cursor-pointer ${saved
+                              ? 'bg-brand-500/20 border-brand-500/40 text-brand-400'
+                              : 'bg-[color:var(--card-inner-bg)] border-[color:var(--border-color)] text-[color:var(--text-muted)] hover:text-brand-400'
+                              }`}
                           >
                             <Bookmark size={14} className={saved ? 'fill-brand-400' : ''} />
                           </button>
@@ -657,11 +671,10 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
 
                       {/* Card Footer / Right Column in List Mode */}
                       <div
-                        className={`relative z-10 flex items-center justify-between gap-3 ${
-                          viewMode === 'list'
-                            ? 'md:flex-col md:items-end md:justify-center md:min-w-[180px] pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-[color:var(--border-color)] md:pl-5'
-                            : 'pt-3 border-t border-[color:var(--border-color)]'
-                        }`}
+                        className={`relative z-10 flex items-center justify-between gap-3 ${viewMode === 'list'
+                          ? 'md:flex-col md:items-end md:justify-center md:min-w-[180px] pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-[color:var(--border-color)] md:pl-5'
+                          : 'pt-3 border-t border-[color:var(--border-color)]'
+                          }`}
                       >
                         <div className={`text-[11px] min-w-0 ${viewMode === 'list' ? 'md:text-right' : ''}`}>
                           {job.salary ? (
