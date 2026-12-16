@@ -141,7 +141,11 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+    .replace(/&nbsp;/g, ' ')
+    .replace(/â€™|â€˜/g, "'")
+    .replace(/â€œ|â€/g, '"')
+    .replace(/â€”/g, '—')
+    .replace(/â€“/g, '–');
 }
 
 function stripHtml(raw: string): string {
@@ -191,31 +195,32 @@ function extractHighlightsFromText(text: string): string[] {
 }
 
 function normalizeCategory(rawCategory: string, title: string, tags: string[]): string {
+  const titleLower = title.toLowerCase();
   const haystack = `${rawCategory} ${title} ${tags.join(' ')}`.toLowerCase();
 
   if (/\b(flutter|android|ios|swift|kotlin|react native|mobile app|mobile developer|mobile engineer)\b/i.test(haystack)) {
     return 'Mobile Development';
   }
-  if (/\b(ai|ml|machine learning|llm|genai|data scientist|data engineer|data analyst)\b/i.test(haystack)) {
-    return 'AI & Data';
-  }
-  if (/\b(devops|sre|cloud|kubernetes|docker|aws|terraform|cybersecurity|security engineer)\b/i.test(haystack)) {
-    return 'DevOps & Cloud';
-  }
-  if (/\b(frontend|front-end|react|next\.js|vue|angular|ui engineer|web developer|three\.js)\b/i.test(haystack)) {
-    return 'Frontend & Web';
-  }
-  if (/\b(backend|back-end|node\.js|django|laravel|golang|java|api|microservices|full-stack|fullstack)\b/i.test(haystack)) {
-    return 'Backend & Full-Stack';
-  }
-  if (/\b(ui\/ux|ux|ui designer|product designer|figma|graphic designer)\b/i.test(haystack)) {
+  if (/\b(ui\/ux|ux|ui designer|product designer|figma|graphic designer|visual designer|brand designer|motion designer|design)\b/i.test(titleLower) || /\bdesign\b/i.test(rawCategory)) {
     return 'UI/UX & Design';
   }
-  if (/\b(seo|digital marketing|growth marketing|content marketing)\b/i.test(haystack)) {
+  if (/\b(seo|digital marketing|growth marketing|content marketing|performance marketing|social media|marketing manager|copywriter)\b/i.test(haystack)) {
     return 'Marketing & SEO';
   }
-  if (/\b(product manager|project manager|scrum|qa|quality assurance|tester)\b/i.test(haystack)) {
+  if (/\b(product manager|technical product|project manager|scrum|qa|sdet|quality assurance|test engineer|automation tester|testing)\b/i.test(haystack)) {
     return 'Product & QA';
+  }
+  if (/\b(ai|ml|machine learning|llm|genai|artificial intelligence|data scientist|data engineer|data analyst)\b/i.test(haystack)) {
+    return 'AI & Data';
+  }
+  if (/\b(devops|sre|cloud|kubernetes|docker|aws|terraform|cybersecurity|security engineer|information security)\b/i.test(haystack)) {
+    return 'DevOps & Cloud';
+  }
+  if (/\b(frontend|front-end|react|next\.js|vue|angular|ui engineer|web developer|three\.js|wordpress)\b/i.test(haystack)) {
+    return 'Frontend & Web';
+  }
+  if (/\b(backend|back-end|node\.js|django|laravel|golang|java|api|microservices|full-stack|fullstack|full stack)\b/i.test(haystack)) {
+    return 'Backend & Full-Stack';
   }
   return 'Software Engineering';
 }
@@ -297,63 +302,66 @@ function isTechRelevant(job: RawScrapedJob, customQuery?: string): boolean {
     if (tokens.some((tok) => titleAndTags.includes(tok))) return true;
   }
 
-  return /\b(software|developer|programmer|engineer|engineering|full[- ]?stack|frontend|front[- ]?end|backend|back[- ]?end|web developer|react|next\.?js|node\.?js|typescript|javascript|python|java|flutter|android|ios|swift|kotlin|mobile|cloud|devops|sre|platform engineer|ai\b|ml\b|machine learning|llm|genai|data engineer|data scientist|data analyst|qa\b|quality assurance|automation tester|ui\/ux|ux designer|ui designer|product designer|seo|digital marketing|solutions architect|cybersecurity|security engineer)\b/i.test(
+  return /\b(software|developer|programmer|engineer|engineering|full[- ]?stack|frontend|front[- ]?end|backend|back[- ]?end|web developer|wordpress|react|next\.?js|node\.?js|typescript|javascript|python|java|flutter|android|ios|swift|kotlin|react native|mobile|cloud|devops|sre|platform engineer|ai\b|ml\b|machine learning|llm|genai|data engineer|data scientist|data analyst|qa\b|sdet|quality assurance|automation tester|test engineer|ui\/ux|ux designer|ui designer|product designer|graphic designer|visual designer|brand designer|seo|digital marketing|content marketing|growth marketing|performance marketing|marketing manager|product manager|scrum master|solutions architect|cybersecurity|security engineer)\b/i.test(
     title
   );
 }
 
+function mapRemotiveItem(item: any): RawScrapedJob {
+  const plainDesc = stripHtml(item.description || '');
+  const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+  const location = item.candidate_required_location || 'Remote / Worldwide';
+  return {
+    title: String(item.title || '').trim(),
+    company: String(item.company_name || 'Hiring Partner').trim(),
+    companyLogo: item.company_logo || '',
+    location,
+    workplaceType: 'Remote',
+    jobType: normalizeJobType(item.job_type),
+    category: normalizeCategory(item.category || '', item.title || '', tags),
+    experienceLevel: inferExperienceLevel(item.title || ''),
+    salary: item.salary ? String(item.salary).trim() : '',
+    rawDescription: plainDesc,
+    tags,
+    applyUrl: String(item.url || '').trim(),
+    source: 'Remotive',
+    sourceType: 'market_feed',
+    postedAt: item.publication_date
+      ? new Date(item.publication_date).toISOString()
+      : new Date().toISOString(),
+  };
+}
+
 async function fetchRemotiveJobs(query?: string): Promise<RawScrapedJob[]> {
-  const params = new URLSearchParams({ limit: '30' });
+  const params = new URLSearchParams({ limit: '40' });
   if (query && query.trim()) {
     params.set('search', query.trim());
-  } else {
-    params.set('category', 'software-dev');
   }
-
   const res = await fetch(`https://remotive.com/api/remote-jobs?${params.toString()}`, {
     signal: AbortSignal.timeout(10000),
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) throw new Error(`Remotive responded with HTTP ${res.status}`);
-
   const data = await res.json();
   const items = Array.isArray(data?.jobs) ? data.jobs : [];
-
-  return items.map((item: any): RawScrapedJob => {
-    const plainDesc = stripHtml(item.description || '');
-    const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
-    const location = item.candidate_required_location || 'Remote / Worldwide';
-    return {
-      title: String(item.title || '').trim(),
-      company: String(item.company_name || 'Hiring Partner').trim(),
-      companyLogo: item.company_logo || '',
-      location,
-      workplaceType: 'Remote',
-      jobType: normalizeJobType(item.job_type),
-      category: normalizeCategory(item.category || '', item.title || '', tags),
-      experienceLevel: inferExperienceLevel(item.title || ''),
-      salary: item.salary ? String(item.salary).trim() : '',
-      rawDescription: plainDesc,
-      tags,
-      applyUrl: String(item.url || '').trim(),
-      source: 'Remotive',
-      sourceType: 'market_feed',
-      postedAt: item.publication_date
-        ? new Date(item.publication_date).toISOString()
-        : new Date().toISOString(),
-    };
-  });
+  return items.map(mapRemotiveItem);
 }
 
 async function fetchArbeitnowJobs(): Promise<RawScrapedJob[]> {
-  const res = await fetch('https://www.arbeitnow.com/api/job-board-api', {
-    signal: AbortSignal.timeout(10000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) throw new Error(`Arbeitnow responded with HTTP ${res.status}`);
+  const pages = await Promise.allSettled(
+    [1, 2, 3].map(async (page) => {
+      const res = await fetch(`https://www.arbeitnow.com/api/job-board-api?page=${page}`, {
+        signal: AbortSignal.timeout(10000),
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.data) ? data.data : [];
+    })
+  );
 
-  const data = await res.json();
-  const items = Array.isArray(data?.data) ? data.data.slice(0, 45) : [];
+  const items = pages.flatMap((p) => (p.status === 'fulfilled' ? p.value : []));
+  if (items.length === 0) throw new Error('Arbeitnow returned no items');
 
   return items.map((item: any): RawScrapedJob => {
     const plainDesc = stripHtml(item.description || '');
@@ -384,14 +392,20 @@ async function fetchArbeitnowJobs(): Promise<RawScrapedJob[]> {
 }
 
 async function fetchHimalayasJobs(): Promise<RawScrapedJob[]> {
-  const res = await fetch('https://himalayas.app/jobs/api?limit=30', {
-    signal: AbortSignal.timeout(10000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) throw new Error(`Himalayas responded with HTTP ${res.status}`);
+  const pages = await Promise.allSettled(
+    [0, 20, 40].map(async (offset) => {
+      const res = await fetch(`https://himalayas.app/jobs/api?limit=20&offset=${offset}`, {
+        signal: AbortSignal.timeout(10000),
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.jobs) ? data.jobs : [];
+    })
+  );
 
-  const data = await res.json();
-  const items = Array.isArray(data?.jobs) ? data.jobs : [];
+  const items = pages.flatMap((p) => (p.status === 'fulfilled' ? p.value : []));
+  if (items.length === 0) throw new Error('Himalayas returned no items');
 
   return items.map((item: any): RawScrapedJob => {
     const plainDesc = stripHtml(item.description || item.excerpt || '');
@@ -432,6 +446,95 @@ async function fetchHimalayasJobs(): Promise<RawScrapedJob[]> {
       postedAt: new Date(postedTimestamp).toISOString(),
     };
   });
+}
+
+async function fetchRemoteOkJobs(): Promise<RawScrapedJob[]> {
+  const res = await fetch('https://remoteok.com/api', {
+    signal: AbortSignal.timeout(10000),
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'Innovateria-JobBoard/1.0',
+    },
+  });
+  if (!res.ok) throw new Error(`RemoteOK responded with HTTP ${res.status}`);
+
+  const data = await res.json();
+  const items = Array.isArray(data) ? data.slice(1, 65) : [];
+
+  return items
+    .filter((item: any) => item?.position && item?.company && (item?.apply_url || item?.url))
+    .map((item: any): RawScrapedJob => {
+      const plainDesc = stripHtml(item.description || '');
+      const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+      const location = String(item.location || 'Remote / Worldwide').trim() || 'Remote / Worldwide';
+
+      let salary = '';
+      if (item.salary_min && item.salary_max) {
+        salary = `$${Number(item.salary_min).toLocaleString()} - $${Number(item.salary_max).toLocaleString()}`;
+      }
+
+      const postedAt = item.date
+        ? new Date(item.date).toISOString()
+        : typeof item.epoch === 'number'
+        ? new Date(item.epoch * 1000).toISOString()
+        : new Date().toISOString();
+
+      return {
+        title: String(item.position).trim(),
+        company: String(item.company).trim(),
+        companyLogo: item.company_logo || '',
+        location,
+        workplaceType: 'Remote',
+        jobType: 'Full-Time',
+        category: normalizeCategory(tags.join(' '), item.position || '', tags),
+        experienceLevel: inferExperienceLevel(item.position || ''),
+        salary,
+        rawDescription: plainDesc,
+        tags,
+        applyUrl: String(item.apply_url || item.url).trim(),
+        source: 'RemoteOK',
+        sourceType: 'market_feed',
+        postedAt,
+      };
+    });
+}
+
+async function fetchJobicyJobs(): Promise<RawScrapedJob[]> {
+  const res = await fetch('https://jobicy.com/api/v2/remote-jobs?count=50', {
+    signal: AbortSignal.timeout(10000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`Jobicy responded with HTTP ${res.status}`);
+
+  const data = await res.json();
+  const items = Array.isArray(data?.jobs) ? data.jobs : [];
+
+  return items
+    .filter((item: any) => item?.jobTitle && item?.companyName && item?.url)
+    .map((item: any): RawScrapedJob => {
+      const plainDesc = stripHtml(item.jobDescription || item.jobExcerpt || '');
+      const industries = Array.isArray(item.jobIndustry) ? item.jobIndustry.map(String) : [];
+      const jobTypes = Array.isArray(item.jobType) ? item.jobType.join(' ') : String(item.jobType || '');
+      const location = String(item.jobGeo || 'Remote / Worldwide').trim() || 'Remote / Worldwide';
+
+      return {
+        title: String(item.jobTitle).trim(),
+        company: String(item.companyName).trim(),
+        companyLogo: item.companyLogo || '',
+        location: /remote|anywhere|worldwide/i.test(location) ? location : `Remote (${location})`,
+        workplaceType: 'Remote',
+        jobType: normalizeJobType(jobTypes),
+        category: normalizeCategory(industries.join(' '), item.jobTitle || '', industries),
+        experienceLevel: inferExperienceLevel(item.jobTitle || '', String(item.jobLevel || 'Mid-Senior')),
+        salary: '',
+        rawDescription: plainDesc,
+        tags: industries,
+        applyUrl: String(item.url).trim(),
+        source: 'Jobicy',
+        sourceType: 'market_feed',
+        postedAt: item.pubDate ? new Date(item.pubDate).toISOString() : new Date().toISOString(),
+      };
+    });
 }
 
 function extractJsonBlock(text: string): any {
@@ -531,8 +634,8 @@ async function enrichJobsWithGemini(
 ): Promise<{ jobs: JobListingCMS[]; enrichedCount: number }> {
   if (jobs.length === 0) return { jobs, enrichedCount: 0 };
 
-  const chunkSize = 8;
-  const targetJobs = jobs.slice(0, 24);
+  const chunkSize = 10;
+  const targetJobs = jobs.slice(0, 60);
   const byId = new Map<string, any>();
 
   for (let i = 0; i < targetJobs.length; i += chunkSize) {
@@ -562,28 +665,32 @@ For each job id in the input array, return JSON with:
 }
 Input: ${JSON.stringify(compactInput)}`;
 
-    const { payload } = await callGeminiWithFallback(
-      apiKey,
-      {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
+    try {
+      const { payload } = await callGeminiWithFallback(
+        apiKey,
+        {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: 'application/json',
+          },
         },
-      },
-      25000
-    );
+        25000
+      );
 
-    const rawText: string = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = extractJsonBlock(rawText);
-    const enrichedItems: any[] = Array.isArray(parsed?.items)
-      ? parsed.items
-      : Array.isArray(parsed)
-      ? parsed
-      : [];
+      const rawText: string = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = extractJsonBlock(rawText);
+      const enrichedItems: any[] = Array.isArray(parsed?.items)
+        ? parsed.items
+        : Array.isArray(parsed)
+        ? parsed
+        : [];
 
-    for (const item of enrichedItems) {
-      if (item?.id) byId.set(String(item.id), item);
+      for (const item of enrichedItems) {
+        if (item?.id) byId.set(String(item.id), item);
+      }
+    } catch {
+      // Continue remaining chunks if a single batch fails transiently
     }
   }
 
@@ -616,7 +723,7 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
   const {
     query = '',
     location = '',
-    limit = 24,
+    limit = 45,
     useGeminiSearch = true,
     useMarketFeeds = true,
     enrichWithGemini = true,
@@ -654,10 +761,12 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
 
   let marketFeedCount = 0;
   if (useMarketFeeds) {
-    const [remotiveRes, arbeitnowRes, himalayasRes] = await Promise.allSettled([
+    const [remotiveRes, arbeitnowRes, himalayasRes, remoteOkRes, jobicyRes] = await Promise.allSettled([
       fetchRemotiveJobs(query),
       fetchArbeitnowJobs(),
       fetchHimalayasJobs(),
+      fetchRemoteOkJobs(),
+      fetchJobicyJobs(),
     ]);
 
     if (remotiveRes.status === 'fulfilled' && remotiveRes.value.length > 0) {
@@ -682,6 +791,22 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
       sourcesUsed.push('Himalayas');
     } else if (himalayasRes.status === 'rejected') {
       warnings.push(`Himalayas feed note: ${himalayasRes.reason?.message || 'Unavailable'}`);
+    }
+
+    if (remoteOkRes.status === 'fulfilled' && remoteOkRes.value.length > 0) {
+      rawPool.push(...remoteOkRes.value);
+      marketFeedCount += remoteOkRes.value.length;
+      sourcesUsed.push('RemoteOK');
+    } else if (remoteOkRes.status === 'rejected') {
+      warnings.push(`RemoteOK feed note: ${remoteOkRes.reason?.message || 'Unavailable'}`);
+    }
+
+    if (jobicyRes.status === 'fulfilled' && jobicyRes.value.length > 0) {
+      rawPool.push(...jobicyRes.value);
+      marketFeedCount += jobicyRes.value.length;
+      sourcesUsed.push('Jobicy');
+    } else if (jobicyRes.status === 'rejected') {
+      warnings.push(`Jobicy feed note: ${jobicyRes.reason?.message || 'Unavailable'}`);
     }
   }
 
@@ -752,29 +877,33 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
     });
   }
 
-  // Balance jobs across sources (prioritizing Gemini Search, then round-robin across feeds)
-  // so one high-volume feed doesn't crowd out remote software/mobile/web openings.
-  const allCandidates = Array.from(dedupedMap.values()).sort(
-    (a, b) => new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime()
-  );
-  const buckets = new Map<string, JobListingCMS[]>();
+  // Balance jobs across EVERY engineering/digital category (round-robin per category)
+  // so Mobile, Frontend, Backend, AI, DevOps, Design, Marketing, and QA are all well represented.
+  const allCandidates = Array.from(dedupedMap.values()).sort((a, b) => {
+    const scoreA = (a.sourceType === 'gemini_search' ? 2 : 0) + (a.salary ? 1 : 0);
+    const scoreB = (b.sourceType === 'gemini_search' ? 2 : 0) + (b.salary ? 1 : 0);
+    if (scoreA !== scoreB) return scoreB - scoreA;
+    return new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime();
+  });
+
+  const maxItems = Math.max(1, Math.min(limit, 80));
+  let curatedJobs: JobListingCMS[] = [];
+  const geminiBucket = allCandidates.filter((j) => j.sourceType === 'gemini_search');
+  curatedJobs.push(...geminiBucket.slice(0, maxItems));
+  const usedIds = new Set(curatedJobs.map((j) => j.id));
+
+  const categoryBuckets = new Map<string, JobListingCMS[]>();
   for (const job of allCandidates) {
-    const key = job.sourceType === 'gemini_search' ? 'Gemini' : job.source;
-    const arr = buckets.get(key) || [];
+    if (usedIds.has(job.id)) continue;
+    const arr = categoryBuckets.get(job.category) || [];
     arr.push(job);
-    buckets.set(key, arr);
+    categoryBuckets.set(job.category, arr);
   }
 
-  const maxItems = Math.max(1, Math.min(limit, 50));
-  let curatedJobs: JobListingCMS[] = [];
-  const geminiBucket = buckets.get('Gemini') || [];
-  curatedJobs.push(...geminiBucket.slice(0, maxItems));
-  buckets.delete('Gemini');
-
-  const feedBuckets = Array.from(buckets.values());
+  const bucketsList = Array.from(categoryBuckets.values());
   let round = 0;
-  while (curatedJobs.length < maxItems && feedBuckets.some((b) => b.length > round)) {
-    for (const bucket of feedBuckets) {
+  while (curatedJobs.length < maxItems && bucketsList.some((b) => b.length > round)) {
+    for (const bucket of bucketsList) {
       if (bucket[round] && curatedJobs.length < maxItems) {
         curatedJobs.push(bucket[round]);
       }

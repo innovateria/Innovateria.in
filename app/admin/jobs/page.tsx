@@ -71,10 +71,10 @@ export default function AdminJobsPage() {
   const [syncTelemetry, setSyncTelemetry] = useState<SyncTelemetry | null>(null);
   const [syncError, setSyncError] = useState('');
 
-  // Sync query controls
-  const [syncQuery, setSyncQuery] = useState('Software Engineer, Next.js, Flutter, AI, Node.js');
+  // Sync query controls (leave empty to sync balanced jobs across all 9 fields)
+  const [syncQuery, setSyncQuery] = useState('');
   const [syncLocation, setSyncLocation] = useState('');
-  const [syncLimit, setSyncLimit] = useState(24);
+  const [syncLimit, setSyncLimit] = useState(45);
 
   // Filter
   const [searchFilter, setSearchFilter] = useState('');
@@ -313,9 +313,10 @@ export default function AdminJobsPage() {
               onChange={(e) => setSyncLimit(Number(e.target.value))}
               className="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17]/80 border border-white/10 text-xs text-white focus:outline-none focus:border-brand-500"
             >
-              <option value={12}>12 Jobs</option>
               <option value={24}>24 Jobs</option>
               <option value={36}>36 Jobs</option>
+              <option value={45}>45 Jobs</option>
+              <option value={60}>60 Jobs</option>
             </select>
           </div>
 
