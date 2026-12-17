@@ -61,7 +61,7 @@
     width: 100%;
     max-width: 100%;
     min-height: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     font-size: 16px;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -76,7 +76,7 @@
     background-color: var(--bg-primary);
     color: var(--text-primary);
     font-family: var(--font-inter), var(--font-open-sans), system-ui, -apple-system, sans-serif;
-    overflow-x: hidden;
+    overflow-x: clip;
     margin: 0;
     padding: 0;
     line-height: 1.6;

@@ -340,9 +340,9 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-          {/* LEFT INTERACTIVE FILTER SIDEBAR */}
+          {/* LEFT INTERACTIVE FILTER SIDEBAR (Sticky on desktop while job posts scroll) */}
           <aside
-            className={`lg:col-span-3 space-y-5 lg:sticky lg:top-24 ${mobileFiltersOpen ? 'block' : 'hidden lg:block'
+            className={`lg:col-span-3 space-y-5 lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto pr-0.5 ${mobileFiltersOpen ? 'block' : 'hidden lg:block'
               }`}
           >
             <div className="glass-card rounded-3xl p-5 border border-[color:var(--border-color)] space-y-6">
@@ -445,7 +445,7 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--text-muted)] block">
                   Engineering Domain
                 </span>
-                <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+                <div className="space-y-1">
                   {categories.map((cat) => {
                     const count =
                       cat === 'All'
@@ -475,7 +475,7 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
           {/* RIGHT MAIN JOB FEED */}
           <div className="lg:col-span-9 space-y-5">
             {/* Toolbar: Active Filter Chips + Sort + Grid/List Switch */}
-            <div className="glass-card p-3.5 sm:px-5 rounded-2xl border border-[color:var(--border-color)] flex flex-wrap items-center justify-between gap-3">
+            <div className="glass-card lg:sticky lg:top-24 z-20 bg-[color:var(--card-bg)] backdrop-blur-xl p-3.5 sm:px-5 rounded-2xl border border-[color:var(--border-color)] shadow-lg flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-semibold text-[color:var(--text-secondary)]">
                   Showing <strong className="text-[color:var(--text-primary)]">{filteredJobs.length}</strong>{' '}
