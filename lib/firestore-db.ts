@@ -6,6 +6,7 @@ import {
   setDoc, 
   updateDoc, 
   collection, 
+  writeBatch,
   serverTimestamp 
 } from '@/lib/firebase';
 import { onSnapshot } from 'firebase/firestore';
@@ -145,6 +146,37 @@ export async function saveFirestoreDoc<T extends Record<string, any>>(
 
   await setDoc(docRef, payload, { merge: true });
   return sanitizeFirestoreData<T>(payload);
+}
+
+/**
+ * Bulk Firestore batch creator/updater (up to 500 writes per commit)
+ */
+export async function saveFirestoreBatch(
+  collectionName: string,
+  entries: Array<{ id: string; data: Record<string, any> }>
+): Promise<void> {
+  if (entries.length === 0) return;
+  const db = getFirestoreDb();
+  if (!db) throw new Error('Firestore not initialized');
+
+  const chunkSize = 250;
+  for (let i = 0; i < entries.length; i += chunkSize) {
+    const batch = writeBatch(db);
+    const slice = entries.slice(i, i + chunkSize);
+    for (const entry of slice) {
+      const docRef = doc(db, collectionName, entry.id);
+      batch.set(
+        docRef,
+        {
+          ...entry.data,
+          id: entry.id,
+          _updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    await batch.commit();
+  }
 }
 
 /**
@@ -335,11 +367,15 @@ export async function getFirestoreJobs(): Promise<JobListingCMS[]> {
     });
 
   if (newlyExpiredIds.length > 0) {
-    await Promise.allSettled(
-      newlyExpiredIds.map((id) =>
-        saveFirestoreDoc('jobs', id, { status: 'archived', archivedAt: nowIso })
-      )
-    );
+    await saveFirestoreBatch(
+      'jobs',
+      newlyExpiredIds.map((id) => ({
+        id,
+        data: { status: 'archived', featured: false, archivedAt: nowIso },
+      }))
+    ).catch((err) => {
+      console.warn('Auto-archive batch update warning:', err);
+    });
   }
 
   return normalized;

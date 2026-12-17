@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { JobListingCMS } from '@/lib/crm-store';
-import { getFirestoreJobs, isJobOlderThanMaxAge, saveFirestoreDoc } from '@/lib/firestore-db';
+import { getFirestoreJobs, isJobOlderThanMaxAge, saveFirestoreBatch } from '@/lib/firestore-db';
 
 export interface JobSyncOptions {
   query?: string;
@@ -202,6 +202,13 @@ function normalizeCategory(rawCategory: string, title: string, tags: string[]): 
   if (/\b(flutter|android|ios|swift|kotlin|react native|mobile app|mobile developer|mobile engineer)\b/i.test(haystack)) {
     return 'Mobile Development';
   }
+  if (
+    /\b(bank|banking|fintech|treasury|kyc|kyb|aml|credit risk|risk rating|wealth management|financial analyst|finance &|accounts payable|accounting manager|accounting specialist|financial accountant|controlling manager|it auditor|payments|cfo|chief financial officer)\b/i.test(
+      haystack
+    )
+  ) {
+    return 'Banking & Finance';
+  }
   if (/\b(ui\/ux|ux|ui designer|product designer|figma|graphic designer|visual designer|brand designer|motion designer|design)\b/i.test(titleLower) || /\bdesign\b/i.test(rawCategory)) {
     return 'UI/UX & Design';
   }
@@ -244,12 +251,18 @@ function normalizeJobType(raw?: string): JobListingCMS['jobType'] {
   return 'Full-Time';
 }
 
-function normalizeWorkplaceType(location: string, isRemote?: boolean): JobListingCMS['workplaceType'] {
-  const lower = location.toLowerCase();
-  if (isRemote || lower.includes('remote') || lower.includes('worldwide') || lower.includes('anywhere')) {
+function normalizeWorkplaceType(
+  location: string,
+  isRemote?: boolean,
+  contextText = ''
+): JobListingCMS['workplaceType'] {
+  const combined = `${location} ${contextText}`.toLowerCase();
+  if (/\b(hybrid|remote or on-site|onsite or remote|flexible.*office)\b/i.test(combined)) {
+    return 'Hybrid';
+  }
+  if (isRemote || /\b(remote|worldwide|anywhere|homeoffice)\b/i.test(location.toLowerCase())) {
     return 'Remote';
   }
-  if (lower.includes('hybrid')) return 'Hybrid';
   return 'On-site';
 }
 
@@ -283,11 +296,11 @@ function createStableJobId(applyUrl: string, company: string, title: string): st
 
 function isTechRelevant(job: RawScrapedJob, customQuery?: string): boolean {
   const title = job.title.toLowerCase();
-  const titleAndTags = `${job.title} ${job.tags.join(' ')}`.toLowerCase();
+  const titleAndTags = `${job.title} ${job.company} ${job.tags.join(' ')}`.toLowerCase();
 
-  // Exclude unrelated corporate/retail/hardware roles even if tagged broadly
+  // Exclude unrelated medical/retail/logistics roles even if tagged broadly
   if (
-    /\b(tax|account executive|sales|accountant|bookkeeper|recruiter|talent acquisition|hr\b|human resources|nurse|therapist|lawyer|legal|cashier|warehouse|driver|office assistant|filialleiter|niederlassungsleiter|werkstudent|mechanical|hydraulic|chemical|civil engineer)\b/i.test(
+    /\b(nurse|therapist|lawyer|legal|cashier|warehouse|driver|office assistant|filialleiter|niederlassungsleiter|werkstudent|working student|mechanical|hydraulic|chemical|civil engineer|interpreter|custodian)\b/i.test(
       title
     ) &&
     !/\bsoftware\b/i.test(title)
@@ -303,8 +316,8 @@ function isTechRelevant(job: RawScrapedJob, customQuery?: string): boolean {
     if (tokens.some((tok) => titleAndTags.includes(tok))) return true;
   }
 
-  return /\b(software|developer|programmer|engineer|engineering|full[- ]?stack|frontend|front[- ]?end|backend|back[- ]?end|web developer|wordpress|react|next\.?js|node\.?js|typescript|javascript|python|java|flutter|android|ios|swift|kotlin|react native|mobile|cloud|devops|sre|platform engineer|ai\b|ml\b|machine learning|llm|genai|data engineer|data scientist|data analyst|qa\b|sdet|quality assurance|automation tester|test engineer|ui\/ux|ux designer|ui designer|product designer|graphic designer|visual designer|brand designer|seo|digital marketing|content marketing|growth marketing|performance marketing|marketing manager|product manager|scrum master|solutions architect|cybersecurity|security engineer)\b/i.test(
-    title
+  return /\b(software|developer|programmer|engineer|engineering|full[- ]?stack|frontend|front[- ]?end|backend|back[- ]?end|web developer|wordpress|react|next\.?js|node\.?js|typescript|javascript|python|java|flutter|android|ios|swift|kotlin|react native|mobile|cloud|devops|sre|platform engineer|ai\b|ml\b|machine learning|llm|genai|data engineer|data scientist|data analyst|qa\b|sdet|quality assurance|automation tester|test engineer|ui\/ux|ux designer|ui designer|product designer|graphic designer|visual designer|brand designer|seo|digital marketing|content marketing|growth marketing|performance marketing|marketing manager|product manager|product owner|scrum master|solutions architect|cybersecurity|security engineer|bank|banking|fintech|finance|financial|treasury|payment|payments|kyc|kyb|aml|credit risk|risk rating|wealth management|accounting|accountant|controlling|it auditor|cfo)\b/i.test(
+    `${title} ${job.company.toLowerCase()}`
   );
 }
 
@@ -317,7 +330,11 @@ function mapRemotiveItem(item: any): RawScrapedJob {
     company: String(item.company_name || 'Hiring Partner').trim(),
     companyLogo: item.company_logo || '',
     location,
-    workplaceType: 'Remote',
+    workplaceType: normalizeWorkplaceType(
+      location,
+      true,
+      `${item.title || ''} ${tags.join(' ')} ${plainDesc.slice(0, 800)}`
+    ),
     jobType: normalizeJobType(item.job_type),
     category: normalizeCategory(item.category || '', item.title || '', tags),
     experienceLevel: inferExperienceLevel(item.title || ''),
@@ -350,7 +367,7 @@ async function fetchRemotiveJobs(query?: string): Promise<RawScrapedJob[]> {
 
 async function fetchArbeitnowJobs(): Promise<RawScrapedJob[]> {
   const pages = await Promise.allSettled(
-    [1, 2, 3].map(async (page) => {
+    [1, 2, 3, 4, 5].map(async (page) => {
       const res = await fetch(`https://www.arbeitnow.com/api/job-board-api?page=${page}`, {
         signal: AbortSignal.timeout(10000),
         headers: { Accept: 'application/json' },
@@ -369,18 +386,25 @@ async function fetchArbeitnowJobs(): Promise<RawScrapedJob[]> {
     const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
     const jobTypes = Array.isArray(item.job_types) ? item.job_types.join(' ') : '';
     const location = item.location || (item.remote ? 'Remote' : 'Global');
+    const title = String(item.title || '').trim();
+    const company = String(item.company_name || 'Hiring Partner').trim();
     const postedTimestamp =
       typeof item.created_at === 'number' ? item.created_at * 1000 : Date.now();
+    const workplaceType = normalizeWorkplaceType(
+      location,
+      Boolean(item.remote),
+      `${title} ${tags.join(' ')} ${plainDesc.slice(0, 1400)}`
+    );
 
     return {
-      title: String(item.title || '').trim(),
-      company: String(item.company_name || 'Hiring Partner').trim(),
+      title,
+      company,
       companyLogo: '',
       location: item.remote && !/remote/i.test(location) ? `${location} (Remote)` : location,
-      workplaceType: normalizeWorkplaceType(location, Boolean(item.remote)),
+      workplaceType,
       jobType: normalizeJobType(jobTypes),
-      category: normalizeCategory('', item.title || '', tags),
-      experienceLevel: inferExperienceLevel(item.title || ''),
+      category: normalizeCategory(company, title, tags),
+      experienceLevel: inferExperienceLevel(title),
       salary: '',
       rawDescription: plainDesc,
       tags,
@@ -434,7 +458,11 @@ async function fetchHimalayasJobs(): Promise<RawScrapedJob[]> {
       company: String(item.companyName || 'Hiring Partner').trim(),
       companyLogo: item.companyLogo || '',
       location: locations,
-      workplaceType: 'Remote',
+      workplaceType: normalizeWorkplaceType(
+        locations,
+        true,
+        `${item.title || ''} ${categories.join(' ')} ${plainDesc.slice(0, 800)}`
+      ),
       jobType: normalizeJobType(item.employmentType),
       category: normalizeCategory(categories.join(' '), item.title || '', categories),
       experienceLevel: inferExperienceLevel(item.title || '', seniority || 'Mid-Senior'),
@@ -460,7 +488,7 @@ async function fetchRemoteOkJobs(): Promise<RawScrapedJob[]> {
   if (!res.ok) throw new Error(`RemoteOK responded with HTTP ${res.status}`);
 
   const data = await res.json();
-  const items = Array.isArray(data) ? data.slice(1, 65) : [];
+  const items = Array.isArray(data) ? data.slice(1) : [];
 
   return items
     .filter((item: any) => item?.position && item?.company && (item?.apply_url || item?.url))
@@ -485,7 +513,11 @@ async function fetchRemoteOkJobs(): Promise<RawScrapedJob[]> {
         company: String(item.company).trim(),
         companyLogo: item.company_logo || '',
         location,
-        workplaceType: 'Remote',
+        workplaceType: normalizeWorkplaceType(
+          location,
+          true,
+          `${item.position || ''} ${tags.join(' ')} ${plainDesc.slice(0, 800)}`
+        ),
         jobType: 'Full-Time',
         category: normalizeCategory(tags.join(' '), item.position || '', tags),
         experienceLevel: inferExperienceLevel(item.position || ''),
@@ -523,7 +555,11 @@ async function fetchJobicyJobs(): Promise<RawScrapedJob[]> {
         company: String(item.companyName).trim(),
         companyLogo: item.companyLogo || '',
         location: /remote|anywhere|worldwide/i.test(location) ? location : `Remote (${location})`,
-        workplaceType: 'Remote',
+        workplaceType: normalizeWorkplaceType(
+          location,
+          true,
+          `${item.jobTitle || ''} ${industries.join(' ')} ${plainDesc.slice(0, 800)}`
+        ),
         jobType: normalizeJobType(jobTypes),
         category: normalizeCategory(industries.join(' '), item.jobTitle || '', industries),
         experienceLevel: inferExperienceLevel(item.jobTitle || '', String(item.jobLevel || 'Mid-Senior')),
@@ -657,7 +693,7 @@ For each job id in the input array, return JSON with:
   "items": [
     {
       "id": string,
-      "category": "Software Engineering" | "Mobile Development" | "Frontend & Web" | "Backend & Full-Stack" | "AI & Data" | "DevOps & Cloud" | "UI/UX & Design" | "Marketing & SEO" | "Product & QA",
+      "category": "Software Engineering" | "Mobile Development" | "Frontend & Web" | "Backend & Full-Stack" | "AI & Data" | "DevOps & Cloud" | "UI/UX & Design" | "Marketing & SEO" | "Product & QA" | "Banking & Finance",
       "experienceLevel": string,
       "description": "Concise 2-sentence overview under 230 chars",
       "highlights": ["3 short crisp bullet highlights"],
@@ -935,42 +971,41 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
   let updatedCount = 0;
   let archivedCount = 0;
 
-  // Persist all synced jobs in batches of 25
-  const writeBatchSize = 25;
-  for (let i = 0; i < curatedJobs.length; i += writeBatchSize) {
-    const slice = curatedJobs.slice(i, i + writeBatchSize);
-    await Promise.all(
-      slice.map(async (job) => {
-        const prev = existingMap.get(job.id);
-        if (prev) {
-          updatedCount += 1;
-        } else {
-          addedCount += 1;
-        }
-        if (job.status === 'archived' && (!prev || prev.status !== 'archived')) {
-          archivedCount += 1;
-        }
-        await saveFirestoreDoc('jobs', job.id, job);
-      })
-    );
+  for (const job of curatedJobs) {
+    const prev = existingMap.get(job.id);
+    if (prev) {
+      updatedCount += 1;
+    } else {
+      addedCount += 1;
+    }
+    if (job.status === 'archived' && (!prev || prev.status !== 'archived')) {
+      archivedCount += 1;
+    }
   }
+
+  // Persist all synced jobs efficiently using Firestore WriteBatch
+  await saveFirestoreBatch(
+    'jobs',
+    curatedJobs.map((job) => ({ id: job.id, data: job }))
+  );
 
   // Archive any remaining stored jobs whose opening date (postedAt) is older than 30 days
   const syncedIds = new Set(curatedJobs.map((j) => j.id));
   const overdueExisting = existingJobs.filter(
     (job) => !syncedIds.has(job.id) && job.status !== 'archived' && isJobOlderThanMaxAge(job.postedAt, syncNowMs)
   );
-  for (let i = 0; i < overdueExisting.length; i += writeBatchSize) {
-    const slice = overdueExisting.slice(i, i + writeBatchSize);
-    await Promise.all(
-      slice.map(async (job) => {
-        archivedCount += 1;
-        await saveFirestoreDoc('jobs', job.id, {
+  if (overdueExisting.length > 0) {
+    archivedCount += overdueExisting.length;
+    await saveFirestoreBatch(
+      'jobs',
+      overdueExisting.map((job) => ({
+        id: job.id,
+        data: {
           status: 'archived',
           featured: false,
           archivedAt: syncedAt,
-        });
-      })
+        },
+      }))
     );
   }
 

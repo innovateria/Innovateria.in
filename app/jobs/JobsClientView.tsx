@@ -169,12 +169,14 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
 
   const stats = useMemo(() => {
     const remoteCount = activeJobs.filter((j) => j.workplaceType === 'Remote').length;
+    const hybridCount = activeJobs.filter((j) => j.workplaceType === 'Hybrid').length;
     const salaryCount = activeJobs.filter((j) => Boolean((j.salary || '').trim())).length;
     const sourcesCount = new Set(activeJobs.map((j) => j.source)).size;
     const latestSync = activeJobs[0]?.syncedAt ? formatRelativeDate(activeJobs[0].syncedAt) : 'Live';
     return {
       total: activeJobs.length,
       remote: remoteCount,
+      hybrid: hybridCount,
       withSalary: salaryCount,
       sources: sourcesCount,
       latestSync,
@@ -219,6 +221,19 @@ export default function JobsClientView({ initialJobs }: JobsClientViewProps) {
               >
                 <Globe size={13} />
                 <span>Remote ({stats.remote})</span>
+              </button>
+
+              <button
+                onClick={() =>
+                  setSelectedWorkplace(selectedWorkplace === 'Hybrid' ? 'All' : 'Hybrid')
+                }
+                className={`inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${selectedWorkplace === 'Hybrid'
+                  ? 'bg-gradient-brand text-white border-transparent shadow-md'
+                  : 'glass-card border-[color:var(--border-color)] text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
+                  }`}
+              >
+                <Briefcase size={13} />
+                <span>Hybrid ({stats.hybrid})</span>
               </button>
 
               <button

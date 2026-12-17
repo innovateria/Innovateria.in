@@ -44,6 +44,7 @@ const JOB_CATEGORIES = [
   'UI/UX & Design',
   'Marketing & SEO',
   'Product & QA',
+  'Banking & Finance',
 ];
 
 const EMPTY_FORM = {
