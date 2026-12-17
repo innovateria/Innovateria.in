@@ -90,6 +90,17 @@ export default async function JobDetailPage({
         <JobDetailActions jobId={job.id} jobTitle={job.title} company={job.company} />
       </div>
 
+      {job.status === 'archived' && (
+        <div className="glass-card rounded-2xl p-4 border border-amber-500/30 bg-amber-500/10 text-xs text-amber-300 flex items-center justify-between gap-3">
+          <span>
+            <strong>Archived Opening:</strong> This job posting is over 30 days old (posted {postedLabel}) and has been moved to our stored job archive.
+          </span>
+          <Link href="/jobs" className="text-amber-200 underline font-bold shrink-0">
+            Browse Active Jobs
+          </Link>
+        </div>
+      )}
+
       {/* Header & Apply Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-8 space-y-6">

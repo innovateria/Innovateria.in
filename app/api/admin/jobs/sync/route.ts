@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const result = await syncLatestMarketJobs({
       query: typeof body.query === 'string' ? body.query : '',
       location: typeof body.location === 'string' ? body.location : '',
-      limit: typeof body.limit === 'number' ? body.limit : 45,
+      limit: typeof body.limit === 'number' ? body.limit : 0,
       useGeminiSearch: body.useGeminiSearch !== false,
       useMarketFeeds: body.useMarketFeeds !== false,
       enrichWithGemini: body.enrichWithGemini !== false,

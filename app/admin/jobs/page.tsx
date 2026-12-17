@@ -27,6 +27,7 @@ interface SyncTelemetry {
   marketFeedCount: number;
   addedCount: number;
   updatedCount: number;
+  archivedCount?: number;
   totalSynced: number;
   sourcesUsed: string[];
   warnings: string[];
@@ -74,10 +75,11 @@ export default function AdminJobsPage() {
   // Sync query controls (leave empty to sync balanced jobs across all 9 fields)
   const [syncQuery, setSyncQuery] = useState('');
   const [syncLocation, setSyncLocation] = useState('');
-  const [syncLimit, setSyncLimit] = useState(45);
+  const [syncLimit, setSyncLimit] = useState(0);
 
   // Filter
   const [searchFilter, setSearchFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('all');
 
   // Modal state
   const [showModal, setShowModal] = useState(false);
@@ -228,7 +230,12 @@ export default function AdminJobsPage() {
     }
   };
 
+  const activeCount = jobs.filter((j) => j.status !== 'archived').length;
+  const archivedCount = jobs.filter((j) => j.status === 'archived').length;
+
   const filteredJobs = jobs.filter((job) => {
+    if (statusFilter === 'active' && job.status === 'archived') return false;
+    if (statusFilter === 'archived' && job.status !== 'archived') return false;
     const q = searchFilter.toLowerCase().trim();
     if (!q) return true;
     return [job.title, job.company, job.location, job.category, job.source, ...(job.skills || [])]
@@ -307,16 +314,16 @@ export default function AdminJobsPage() {
           </div>
 
           <div className="md:col-span-2 space-y-1">
-            <label className="text-[11px] font-semibold text-gray-300 block">Max Jobs</label>
+            <label className="text-[11px] font-semibold text-gray-300 block">Sync Scope</label>
             <select
               value={syncLimit}
               onChange={(e) => setSyncLimit(Number(e.target.value))}
               className="w-full px-3 py-2.5 rounded-xl bg-[#0B0F17]/80 border border-white/10 text-xs text-white focus:outline-none focus:border-brand-500"
             >
-              <option value={24}>24 Jobs</option>
-              <option value={36}>36 Jobs</option>
-              <option value={45}>45 Jobs</option>
-              <option value={60}>60 Jobs</option>
+              <option value={0}>Sync ALL Fetched Jobs</option>
+              <option value={45}>Top 45 Jobs</option>
+              <option value={80}>Top 80 Jobs</option>
+              <option value={150}>Top 150 Jobs</option>
             </select>
           </div>
 
@@ -346,7 +353,8 @@ export default function AdminJobsPage() {
                 <CheckCircle2 size={15} />
                 <span>
                   Synced {syncTelemetry.totalSynced} jobs ({syncTelemetry.addedCount} new,{' '}
-                  {syncTelemetry.updatedCount} refreshed)
+                  {syncTelemetry.updatedCount} refreshed
+                  {syncTelemetry.archivedCount ? `, ${syncTelemetry.archivedCount} archived >30d` : ''})
                 </span>
               </div>
               <span className="text-[11px] text-gray-400">
@@ -365,9 +373,42 @@ export default function AdminJobsPage() {
         )}
       </div>
 
-      {/* Search Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-3">
-        <div className="relative w-full sm:w-80">
+      {/* Search Bar & Active/Archived Tabs */}
+      <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setStatusFilter('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              statusFilter === 'all'
+                ? 'bg-gradient-brand text-white border-transparent'
+                : 'bg-white/5 border-white/10 text-gray-300 hover:text-white'
+            }`}
+          >
+            All ({jobs.length})
+          </button>
+          <button
+            onClick={() => setStatusFilter('active')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              statusFilter === 'active'
+                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                : 'bg-white/5 border-white/10 text-gray-300 hover:text-white'
+            }`}
+          >
+            Active ≤30d ({activeCount})
+          </button>
+          <button
+            onClick={() => setStatusFilter('archived')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              statusFilter === 'archived'
+                ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                : 'bg-white/5 border-white/10 text-gray-300 hover:text-white'
+            }`}
+          >
+            Archived &gt;30d ({archivedCount})
+          </button>
+        </div>
+
+        <div className="relative w-full lg:w-80">
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
@@ -377,9 +418,6 @@ export default function AdminJobsPage() {
             className="w-full pl-10 pr-4 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-brand-500"
           />
         </div>
-        <span className="text-xs text-gray-400">
-          Total in Firestore: <strong className="text-white">{jobs.length}</strong> listings
-        </span>
       </div>
 
       {/* Jobs Grid */}
@@ -404,6 +442,11 @@ export default function AdminJobsPage() {
                     {job.category}
                   </span>
                   <div className="flex items-center space-x-1.5 text-[10px]">
+                    {job.status === 'archived' && (
+                      <span className="px-2 py-0.5 rounded-md bg-gray-500/20 text-gray-300 border border-gray-500/30 font-semibold">
+                        Archived
+                      </span>
+                    )}
                     {job.aiCurated && (
                       <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">
                         Gemini

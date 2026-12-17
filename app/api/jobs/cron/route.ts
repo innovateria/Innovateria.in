@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     const result = await syncLatestMarketJobs({
       query: searchParams.get('query') || '',
       location: searchParams.get('location') || '',
-      limit: Number(searchParams.get('limit')) || 24,
+      limit: Number(searchParams.get('limit')) || 0,
       useGeminiSearch: true,
       useMarketFeeds: true,
       enrichWithGemini: true,

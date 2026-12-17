@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { JobListingCMS } from '@/lib/crm-store';
-import { getFirestoreJobs, saveFirestoreDoc } from '@/lib/firestore-db';
+import { getFirestoreJobs, isJobOlderThanMaxAge, saveFirestoreDoc } from '@/lib/firestore-db';
 
 export interface JobSyncOptions {
   query?: string;
@@ -20,6 +20,7 @@ export interface JobSyncResult {
   marketFeedCount: number;
   addedCount: number;
   updatedCount: number;
+  archivedCount: number;
   totalSynced: number;
   sourcesUsed: string[];
   warnings: string[];
@@ -635,7 +636,8 @@ async function enrichJobsWithGemini(
   if (jobs.length === 0) return { jobs, enrichedCount: 0 };
 
   const chunkSize = 10;
-  const targetJobs = jobs.slice(0, 60);
+  const activePool = jobs.filter((j) => j.status !== 'archived');
+  const targetJobs = activePool.slice(0, 60);
   const byId = new Map<string, any>();
 
   for (let i = 0; i < targetJobs.length; i += chunkSize) {
@@ -723,13 +725,14 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
   const {
     query = '',
     location = '',
-    limit = 45,
+    limit = 0,
     useGeminiSearch = true,
     useMarketFeeds = true,
     enrichWithGemini = true,
   } = options;
 
-  const syncedAt = new Date().toISOString();
+  const syncNowMs = Date.now();
+  const syncedAt = new Date(syncNowMs).toISOString();
   const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
   const geminiConfigured = Boolean(geminiApiKey);
   const warnings: string[] = [];
@@ -840,6 +843,7 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
       raw.highlights && raw.highlights.length > 0
         ? raw.highlights
         : extractHighlightsFromText(raw.rawDescription);
+    const expired = isJobOlderThanMaxAge(raw.postedAt, syncNowMs);
 
     dedupedMap.set(id, {
       id,
@@ -870,23 +874,25 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
       source: raw.source,
       sourceType: raw.sourceType,
       aiCurated: raw.sourceType === 'gemini_search',
-      featured: raw.sourceType === 'gemini_search' || Boolean(raw.salary),
-      status: 'active',
+      featured: !expired && (raw.sourceType === 'gemini_search' || Boolean(raw.salary)),
+      status: expired ? 'archived' : 'active',
       postedAt: raw.postedAt,
       syncedAt,
+      ...(expired ? { archivedAt: syncedAt } : {}),
     });
   }
 
-  // Balance jobs across EVERY engineering/digital category (round-robin per category)
-  // so Mobile, Frontend, Backend, AI, DevOps, Design, Marketing, and QA are all well represented.
+  // Balance jobs across EVERY engineering/digital category (round-robin per category),
+  // pushing ALL deduplicated jobs to Firestore when limit <= 0.
   const allCandidates = Array.from(dedupedMap.values()).sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
     const scoreA = (a.sourceType === 'gemini_search' ? 2 : 0) + (a.salary ? 1 : 0);
     const scoreB = (b.sourceType === 'gemini_search' ? 2 : 0) + (b.salary ? 1 : 0);
     if (scoreA !== scoreB) return scoreB - scoreA;
     return new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime();
   });
 
-  const maxItems = Math.max(1, Math.min(limit, 80));
+  const maxItems = limit && limit > 0 ? Math.min(limit, 1000) : allCandidates.length;
   let curatedJobs: JobListingCMS[] = [];
   const geminiBucket = allCandidates.filter((j) => j.sourceType === 'gemini_search');
   curatedJobs.push(...geminiBucket.slice(0, maxItems));
@@ -923,21 +929,50 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
   }
 
   const existingJobs = await getFirestoreJobs();
-  const existingIds = new Set(existingJobs.map((j) => j.id));
+  const existingMap = new Map(existingJobs.map((j) => [j.id, j]));
 
   let addedCount = 0;
   let updatedCount = 0;
+  let archivedCount = 0;
 
-  await Promise.all(
-    curatedJobs.map(async (job) => {
-      if (existingIds.has(job.id)) {
-        updatedCount += 1;
-      } else {
-        addedCount += 1;
-      }
-      await saveFirestoreDoc('jobs', job.id, job);
-    })
+  // Persist all synced jobs in batches of 25
+  const writeBatchSize = 25;
+  for (let i = 0; i < curatedJobs.length; i += writeBatchSize) {
+    const slice = curatedJobs.slice(i, i + writeBatchSize);
+    await Promise.all(
+      slice.map(async (job) => {
+        const prev = existingMap.get(job.id);
+        if (prev) {
+          updatedCount += 1;
+        } else {
+          addedCount += 1;
+        }
+        if (job.status === 'archived' && (!prev || prev.status !== 'archived')) {
+          archivedCount += 1;
+        }
+        await saveFirestoreDoc('jobs', job.id, job);
+      })
+    );
+  }
+
+  // Archive any remaining stored jobs whose opening date (postedAt) is older than 30 days
+  const syncedIds = new Set(curatedJobs.map((j) => j.id));
+  const overdueExisting = existingJobs.filter(
+    (job) => !syncedIds.has(job.id) && job.status !== 'archived' && isJobOlderThanMaxAge(job.postedAt, syncNowMs)
   );
+  for (let i = 0; i < overdueExisting.length; i += writeBatchSize) {
+    const slice = overdueExisting.slice(i, i + writeBatchSize);
+    await Promise.all(
+      slice.map(async (job) => {
+        archivedCount += 1;
+        await saveFirestoreDoc('jobs', job.id, {
+          status: 'archived',
+          featured: false,
+          archivedAt: syncedAt,
+        });
+      })
+    );
+  }
 
   return {
     success: true,
@@ -948,6 +983,7 @@ export async function syncLatestMarketJobs(options: JobSyncOptions = {}): Promis
     marketFeedCount,
     addedCount,
     updatedCount,
+    archivedCount,
     totalSynced: curatedJobs.length,
     sourcesUsed,
     warnings,

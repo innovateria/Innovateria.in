@@ -152,6 +152,7 @@ export interface JobListingCMS {
   status: 'active' | 'archived';
   postedAt: string;
   syncedAt: string;
+  archivedAt?: string;
 }
 
 export interface CoreValueCMS {
