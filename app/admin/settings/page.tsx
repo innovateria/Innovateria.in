@@ -8,7 +8,9 @@ import {
   RefreshCw,
   Mail,
   Calendar,
-  Cloud
+  Cloud,
+  Download,
+  Database
 } from 'lucide-react';
 import { getFirestoreUsers, updateFirestoreUserRole, FirestoreUser } from '@/lib/firebase';
 
@@ -17,6 +19,36 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<FirestoreUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [updatingUserUid, setUpdatingUserUid] = useState<string | null>(null);
+  const [exportingDb, setExportingDb] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const handleExportDatabase = async () => {
+    setExportingDb(true);
+    setExportError('');
+    try {
+      const res = await fetch('/api/admin/export');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Could not reach Cloud Firestore to export database.');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `innovateria-firestore-backup-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setSavedMsg('Firestore database backup downloaded successfully!');
+      setTimeout(() => setSavedMsg(''), 4000);
+    } catch (err: any) {
+      setExportError(err?.message || 'Error exporting Firestore database.');
+      console.error('Error exporting Firestore database:', err);
+    } finally {
+      setExportingDb(false);
+    }
+  };
 
   const fetchUsers = async () => {
     setLoadingUsers(true);
@@ -98,10 +130,39 @@ export default function AdminUsersPage() {
             <span>{savedMsg}</span>
           </div>
         )}
+
+        {exportError && (
+          <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center space-x-3 text-red-400 text-xs w-full">
+            <span>{exportError}</span>
+          </div>
+        )}
       </div>
 
       {/* Scrollable Content Section */}
       <div className="flex-1 min-h-0 overflow-y-auto p-2 pb-12 pr-2 space-y-6">
+
+        {/* Database Export & Backup Card */}
+        <div className="glass-card rounded-3xl p-6 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center space-x-2">
+              <Database size={18} className="text-brand-500" />
+              <span>Cloud Firestore Database Export</span>
+            </h3>
+            <p className="text-xs text-gray-400">
+              Download a full JSON backup across all 17 Firestore collections (services, projects, jobs, leads, clients, team, FAQs, settings, and users).
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportDatabase}
+            disabled={exportingDb}
+            className="inline-flex items-center justify-center space-x-2 bg-gradient-brand text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-lg shadow-brand-500/20 hover:opacity-90 disabled:opacity-60 transition-all shrink-0 cursor-pointer"
+          >
+            <Download size={15} className={exportingDb ? 'animate-bounce' : ''} />
+            <span>{exportingDb ? 'Exporting JSON...' : 'Export Firestore (JSON)'}</span>
+          </button>
+        </div>
 
         {/* Google (Gmail) User & Role Management from Firestore */}
         <div className="glass-card rounded-3xl p-6 sm:p-8 border border-white/10 space-y-5">

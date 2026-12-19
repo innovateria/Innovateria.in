@@ -9,7 +9,7 @@ import {
   writeBatch,
   serverTimestamp 
 } from '@/lib/firebase';
-import { onSnapshot } from 'firebase/firestore';
+import { onSnapshot, getDocsFromServer } from 'firebase/firestore';
 import { 
   ServiceCMS, 
   ProjectCRM, 
@@ -435,5 +435,79 @@ export async function getFirestoreSettings(): Promise<AgencySettingsCMS> {
       portfolioUrl: "https://vivekajee.com",
       website: "https://vivekajee.com"
     }
+  };
+}
+
+export const FIRESTORE_COLLECTIONS = [
+  'services',
+  'projects',
+  'techStack',
+  'jobs',
+  'team',
+  'faqs',
+  'features',
+  'portfolio',
+  'timeline',
+  'openSourceProjects',
+  'heroStats',
+  'values',
+  'processSteps',
+  'settings',
+  'leads',
+  'clients',
+  'users',
+] as const;
+
+export interface FirestoreDatabaseExport {
+  exportedAt: string;
+  projectId: string;
+  databaseId: string;
+  totalCollections: number;
+  totalDocuments: number;
+  counts: Record<string, number>;
+  collections: Record<string, Record<string, any>[]>;
+}
+
+/**
+ * Exports all configured Firestore collections into a unified JSON structure.
+ */
+export async function exportFirestoreDatabase(): Promise<FirestoreDatabaseExport> {
+  const db = getFirestoreDb();
+  if (!db) {
+    throw new Error('Cloud Firestore is not initialized.');
+  }
+
+  // Verify live reachability to Cloud Firestore server before assembling backup
+  await getDocsFromServer(collection(db, 'services'));
+
+  const entries = await Promise.all(
+    FIRESTORE_COLLECTIONS.map(async (name) => {
+      const snapshot = await getDocsFromServer(collection(db, name));
+      const docs: Record<string, any>[] = [];
+      snapshot.forEach((docSnap) => {
+        docs.push(sanitizeFirestoreData<Record<string, any>>({ id: docSnap.id, ...docSnap.data() }));
+      });
+      return [name, docs] as const;
+    })
+  );
+
+  const counts: Record<string, number> = {};
+  const collections: Record<string, Record<string, any>[]> = {};
+  let totalDocuments = 0;
+
+  for (const [name, docs] of entries) {
+    counts[name] = docs.length;
+    collections[name] = docs;
+    totalDocuments += docs.length;
+  }
+
+  return {
+    exportedAt: new Date().toISOString(),
+    projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'innovateria',
+    databaseId: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID || 'default',
+    totalCollections: FIRESTORE_COLLECTIONS.length,
+    totalDocuments,
+    counts,
+    collections,
   };
 }
