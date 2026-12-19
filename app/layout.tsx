@@ -6,6 +6,7 @@ import BackToTop from '@/components/BackToTop';
 import FirebaseAnalytics from '@/components/FirebaseAnalytics';
 import MainContentShell from '@/components/MainContentShell';
 import { metadata, viewport } from './metadata';
+import { Analytics } from '@vercel/analytics/next';
 
 export { metadata, viewport };
 
@@ -160,6 +161,7 @@ export default function RootLayout({
         <Footer />
         <BackToTop />
         <FirebaseAnalytics />
+        <Analytics />
       </body>
     </html>
   );
